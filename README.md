@@ -56,6 +56,14 @@ Plans, walks through, captures, and verifies iOS Simulator screenshots using `xc
 
 **Intended Usage:** Activated when the user asks where to store mobile app screenshots, which screens to capture for an iOS or Flutter app run, wants a step-by-step `xcrun simctl` screenshot walkthrough, or asks to visually and dimensionally verify captured simulator PNGs alongside `/crop-image` and `/slidev-deck`.
 
+### [`rename-tab`](skills/rename-tab/SKILL.md)
+
+Renames the active Google Antigravity conversation tab to a concise summary of the conversation (or an explicit user-supplied title) via the local `ConversationService.UpdateConversation` API.
+
+**Origin:** Built around a zero-dependency Python 3 helper ([`rename_tab.py`](skills/rename-tab/scripts/rename_tab.py)) that reads `ANTIGRAVITY_LS_ADDRESS`, `ANTIGRAVITY_CSRF_TOKEN`, and `ANTIGRAVITY_CONVERSATION_ID`, JSON-encodes the `UpdateConversation` request, and verifies that the returned `annotations.title` matches the requested title.
+
+**Intended Usage:** Invoke with `/rename-tab` (or ask the agent to rename or title the current tab or conversation) to set a concise 3–7 word summary title on the active Antigravity conversation.
+
 ### [`slidev-deck`](skills/slidev-deck/SKILL.md)
 
 Scaffolds, authors, styles, previews, and deploys dark-theme [Slidev](https://sli.dev/) presentation decks (`slides/`) with modular act files, custom Vue layouts, and embedded `asciinema-player` terminal recordings.
