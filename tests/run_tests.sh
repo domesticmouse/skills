@@ -58,3 +58,12 @@ else
   echo "==> Running system Python unittest suite"
   python3 -m unittest discover -s tests -p "test_*.py" -v
 fi
+
+if command -v baml >/dev/null 2>&1; then
+  echo "==> Running BAML fmt --check, check, and test on skill BAML projects"
+  baml fmt --project-dir packs/hardware/skidl/scripts/jlcpcb_search --check
+  baml check --project-dir packs/hardware/skidl/scripts/jlcpcb_search
+  baml test --project-dir packs/hardware/skidl/scripts/jlcpcb_search --all
+else
+  echo "SKIP: baml CLI not found"
+fi

@@ -36,11 +36,11 @@ r1, r2 = r_t(2, value="470R", tag="r_out")
 Never rely purely on memorized LCSC `C`-numbers—parts frequently go out of stock, become deprecated (`(SMTonly)` with `0` stock, such as `C17407`), or map to a different package than expected (e.g., `C6965` is an SO-8 `TL081CDT`, whereas `C12594` and `C6963` are SOIC-14 `TL074`).
 
 ### Option A: Live Query Helper Script (Recommended for BOM Verification)
-Run [jlcpcb_search.py](../scripts/jlcpcb_search.py) to query JLCPCB's live `selectSmtComponentList/v2` endpoint (with automatic fallback to `jlcsearch.tscircuit.com`). Use `--basic`, `-o/--output`, and `--delay` when verifying an entire BOM in a single batch:
+Run [jlcpcb_search.baml](../scripts/jlcpcb_search/baml_src/jlcpcb_search.baml) to query JLCPCB's live `selectSmtComponentList/v2` endpoint (with automatic fallback to `jlcsearch.tscircuit.com`). Use `--basic`, `-o/--output`, and `--delay` when verifying an entire BOM in a single batch:
 ```bash
-python3 .agents/skills/skidl/scripts/jlcpcb_search.py --in-stock-only --basic --delay 0.3 -o /tmp/bom_search.json "100k 0603" "22pF 0603" "TL074 SOIC-14" "10uF D6.3xL5.4mm"
+baml run --project-dir .agents/skills/skidl/scripts/jlcpcb_search -- --in-stock-only --basic --delay 0.3 -o /tmp/bom_search.json "100k 0603" "22pF 0603" "TL074 SOIC-14" "10uF D6.3xL5.4mm"
 ```
-*(Note: Because this script makes HTTPS requests to `jlcpcb.com`, run it outside the sandbox if sandbox network access is disabled.)*
+*(Note: Requires the `baml` CLI — install via `brew install baml` or `curl -fsSL https://pkg.boundaryml.com/install.sh | sh -s`; tested with `baml-cli 0.27.0`. Because `baml` reads `~/.baml/state.toml` and makes HTTPS requests to `jlcpcb.com`, run it outside the sandbox if sandbox access is restricted.)*
 
 * **Search Query Traps (Use Minimal Tokens)**: Avoid over-constrained multi-word search strings. Queries like `"22pF 50V C0G 0603"`, `"47pF 50V C0G 0603"`, or `"100pF 50V C0G 0603"` can return mis-matched `1 nF` parts (`C18255878`), whereas short queries (`"22pF 0603"`, `"47pF 0603"`, `"100pF 0603"`) reliably find Samsung Basic Class I MLCCs (`C1653`, `C1671`, `C14858`). Similarly, `"3mm LED green"` can return `0` hits while `"3mm LED"` finds standard options (`C85161`). Query with 2–3 minimal tokens and verify dielectric, voltage, and color in the returned `description`.
 * **`"package": "-"` Mechanical & Drill Verification**: THT and specialty mechanical parts (such as `RH-5001` test points / `C5199801`) often report `"package": "-"` in search results, and product titles can embed misleading measurements (e.g., `"2.5mm"` on `RH-5001` is the glass bead OD, whereas the required PCB drill is `Ø 1.0 mm`). Whenever `"package"` is `"-"` or ambiguous, always open the `datasheet` (`dataManualUrl`) PDF to verify PCB drill diameter, body height, and board protrusion before finalizing footprints.

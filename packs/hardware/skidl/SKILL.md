@@ -40,6 +40,11 @@ SKiDL is a Python library for describing electronic circuits as code and outputt
       )
   ```
   * **macOS Sandbox Symbol Read Caveat**: In macOS sandboxes, `os.path.isdir("/Applications/KiCad/...")` returns `True` (since `stat()` is permitted), but reading `.kicad_sym` files under `/Applications/KiCad/...` raises `PermissionError`. When that happens, SKiDL logs `ERROR: Can't open file: <Lib>` and emits `(libsource (lib "NO_LIB") ...)` in the generated `.net` file. Always execute the SKiDL script outside the sandbox (`BypassSandbox: true`) when generating `.net` and `.xml` outputs against `/Applications/KiCad/...` symbol libraries so `<Lib>` names and `.log` files stay clean.
+* **BAML CLI (for Live JLCPCB Catalog Search)**: The catalog helper (`scripts/jlcpcb_search`) is written in BAML (tested with `baml-cli 0.27.0`). Check with `baml --version`; if missing, install via:
+  * **macOS / Linux (Homebrew)**: `brew install baml`
+  * **macOS / Linux (curl)**: `curl -fsSL https://pkg.boundaryml.com/install.sh | sh -s`
+  * **Windows (PowerShell)**: `irm https://pkg.boundaryml.com/install.ps1 | iex`
+  * **Sandbox & First-Run Notes**: The first `baml` invocation downloads the toolchain into `~/.baml/` and requires network access. Because `baml` reads `~/.baml/state.toml` on startup (even with `BAML_TELEMETRY=off`), sandboxed agent terminals that block `~/.baml`—in addition to HTTPS access to `jlcpcb.com`—must run it outside the sandbox (`BypassSandbox: true`).
 * **Default Tool**: `KICAD` aliases `KICAD10`. Switch versions at the top of a script if targeting an older KiCad installation:
   ```python
   from skidl import KICAD9, set_default_tool
@@ -182,9 +187,9 @@ generate_dot(file_="circuit.dot")
 * **KiCad 10 `.kicad_sch` Schematics**: When visual `.kicad_sch` files are requested, read [KiCad 10 Schematics & Verification](./references/kicad10_schematics.md) for the verified `@subcircuit` / `flatness=0.0` / negative-rail `.stub = True` / post-netlist `PWR_FLAG` rules, and run [verify_schematic.py](./scripts/verify_schematic.py) to validate ERC and `.net` pin-group parity.
 
 * **JLCPCB PCBA BOM & Live LCSC Part Search**:
-  * To verify live JLCPCB stock, Basic vs. Extended library status (`$0` vs. `$3` feeder setup fee), datasheet links (`dataManualUrl`), and unit pricing before assigning LCSC part numbers, run [jlcpcb_search.py](./scripts/jlcpcb_search.py) (supports `--basic`, `-o/--output`, and `--delay` for multi-part BOM batches):
+  * To verify live JLCPCB stock, Basic vs. Extended library status (`$0` vs. `$3` feeder setup fee), datasheet links (`dataManualUrl`), and unit pricing before assigning LCSC part numbers, run [jlcpcb_search.baml](./scripts/jlcpcb_search/baml_src/jlcpcb_search.baml) (supports `--basic`, `-o/--output`, and `--delay` for multi-part BOM batches):
     ```bash
-    python3 .agents/skills/skidl/scripts/jlcpcb_search.py --in-stock-only --basic --delay 0.3 -o /tmp/jlc_parts.json "100k 0603" "TL074 SOIC-14"
+    baml run --project-dir .agents/skills/skidl/scripts/jlcpcb_search -- --in-stock-only --basic --delay 0.3 -o /tmp/jlc_parts.json "100k 0603" "TL074 SOIC-14"
     ```
   * To export a grouped 4-column JLCPCB BOM CSV (`Comment,Designator,Footprint,LCSC Part #`) or download offline catalog databases (`yaqwsx/jlcparts`, `CDFER/jlcpcb-parts-database`), read [JLCPCB PCBA BOM & Catalog Integration](./references/jlcpcb_bom.md).
 * **Post-Export Verification Checklist**:
@@ -201,7 +206,7 @@ generate_dot(file_="circuit.dot")
   ruff format <script>.py <script>_sklib.py
   ```
 * **Always Run `ruff` *After* Executing the SKiDL Script**: Running a SKiDL script emits or overwrites `<script>_sklib.py` (the auto-generated backup symbol library) with unformatted code. Always run `ruff check --fix` and `ruff format` *after* the final execution of `<script>.py` so both `<script>.py` and `<script>_sklib.py` remain lint-clean and formatted.
-* **Scoped Target Files**: Target `ruff` specifically at your script, its `<script>_sklib.py` backup library, and any modified skill scripts (e.g., `.agents/skills/skidl/scripts/jlcpcb_search.py`) rather than `.` so third-party scripts inside `.agents/skills/` are never modified.
+* **Scoped Target Files**: Target `ruff` specifically at your script, its `<script>_sklib.py` backup library, and any modified skill scripts (e.g., `.agents/skills/skidl/scripts/verify_schematic.py`) rather than `.` so third-party scripts inside `.agents/skills/` are never modified.
 * **Explicit Imports**: In saved circuit scripts, prefer explicit imports (`import builtins` + `from skidl import ERC, POWER, TEMPLATE, Net, NetClass, Part, generate_netlist, generate_xml, subcircuit`) over `from skidl import *`. Never put `NC` or `default_circuit` in `from skidl import ...`; access them via `builtins.NC` and `builtins.default_circuit`. Add `# noqa: E402` if `os.environ` setup precedes the import.
 * **Executable Shebangs**: If including `#!/usr/bin/env python3`, run `chmod +x <script>.py` so `ruff` (`EXE001`) passes.
 
