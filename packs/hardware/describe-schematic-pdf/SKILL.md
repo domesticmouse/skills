@@ -10,9 +10,9 @@ description: >-
 
 # Describe Schematic PDF
 
-Extract a complete, rebuild-ready Markdown circuit specification from a vector schematic PDF using [render_schematic_tiles.py](./scripts/render_schematic_tiles.py) for high-resolution visual inspection and [verify_circuit_md.py](./scripts/verify_circuit_md.py) for BOM/netlist verification. Follow the exact output schema in [references/markdown-spec-format.md](./references/markdown-spec-format.md).
+Extract a complete, rebuild-ready Markdown circuit specification from a vector schematic PDF using [render_schematic_tiles.py](./scripts/render_schematic_tiles.py) for high-resolution visual inspection and [verify_circuit_md.baml](./scripts/verify_circuit_md/baml_src/verify_circuit_md.baml) for BOM/netlist verification. Follow the exact output schema in [references/markdown-spec-format.md](./references/markdown-spec-format.md).
 
-**Platform & Prerequisites:** `render_schematic_tiles.py` requires macOS with Xcode Command Line Tools (`swift` / `PDFKit` / `CoreGraphics`); `verify_circuit_md.py` is cross-platform Python 3.9+ with zero external packages.
+**Platform & Prerequisites:** `render_schematic_tiles.py` requires macOS with Xcode Command Line Tools (`swift` / `PDFKit` / `CoreGraphics`); `verify_circuit_md` is a cross-platform BAML CLI helper (requires `baml`, tested with `baml-cli 0.27.0`; run with `BypassSandbox: true` if `~/.baml/state.toml` is sandbox-restricted).
 
 ## Steps
 
@@ -45,7 +45,7 @@ Extract a complete, rebuild-ready Markdown circuit specification from a vector s
 6. **Verify BOM/netlist parity and clean up**
    Run the automated validator and fix every reported error until it exits `0` with `Errors=0`:
    ```bash
-   python3 .agents/skills/describe-schematic-pdf/scripts/verify_circuit_md.py <out.md> [--readme README.md]
+   baml run --project-dir .agents/skills/describe-schematic-pdf/scripts/verify_circuit_md -- <out.md> [--readme README.md]
    ```
    Remove temporary tiles once verified:
    ```bash

@@ -9,7 +9,6 @@ KICAD_PYTHON="/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework
 echo "==> Running ruff (py39 target on py39-compatible scripts)"
 ruff check --target-version py39 \
   packs/hardware/describe-schematic-pdf/scripts/render_schematic_tiles.py \
-  packs/hardware/describe-schematic-pdf/scripts/verify_circuit_md.py \
   packs/hardware/eurorack-brutalist-panel/scripts/vc_panel_lib.py \
   packs/hardware/eurorack-panel/scripts/import_panel_svgs.py \
   packs/hardware/extract-pdf-schematic/scripts/extract_schematic.py \
@@ -31,7 +30,6 @@ ruff check \
   tests
 ruff format --check \
   packs/hardware/describe-schematic-pdf/scripts/render_schematic_tiles.py \
-  packs/hardware/describe-schematic-pdf/scripts/verify_circuit_md.py \
   packs/hardware/eurorack-brutalist-panel/scripts/vc_panel_lib.py \
   packs/hardware/eurorack-panel/scripts/audit_panel_svgs.py \
   packs/hardware/eurorack-panel/scripts/import_panel_svgs.py \
@@ -61,9 +59,20 @@ fi
 
 if command -v baml >/dev/null 2>&1; then
   echo "==> Running BAML fmt --check, check, and test on skill BAML projects"
-  baml fmt --project-dir packs/hardware/skidl/scripts/jlcpcb_search --check
-  baml check --project-dir packs/hardware/skidl/scripts/jlcpcb_search
-  baml test --project-dir packs/hardware/skidl/scripts/jlcpcb_search --all
+  for baml_proj in \
+    skills/rename-tab/scripts/rename_tab \
+    skills/teach-code/scripts/sync_listing \
+    packs/asciinema/asciinema/scripts/sanitize_cast \
+    packs/asciinema/asciinema/scripts/trim_cast \
+    packs/hardware/describe-schematic-pdf/scripts/verify_circuit_md \
+    packs/hardware/skidl/scripts/jlcpcb_search \
+    packs/hardware/skidl/scripts/verify_schematic
+  do
+    echo "--> Checking $baml_proj"
+    baml fmt --project-dir "$baml_proj" --check
+    baml check --project-dir "$baml_proj"
+    baml test --project-dir "$baml_proj" --all
+  done
 else
   echo "SKIP: baml CLI not found"
 fi

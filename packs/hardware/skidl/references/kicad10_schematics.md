@@ -87,17 +87,17 @@ On macOS, add `/Applications/KiCad/KiCad.app/Contents/MacOS` to `PATH` before ca
 
 ---
 
-## 2. Automated Verification (`verify_schematic.py`)
+## 2. Automated Verification (`verify_schematic`)
 
-Always verify generated `.kicad_sch` files against KiCad 10 Eeschema ERC and the authoritative SKiDL `.net` netlist using [verify_schematic.py](../scripts/verify_schematic.py):
+Always verify generated `.kicad_sch` files against KiCad 10 Eeschema ERC and the authoritative SKiDL `.net` netlist using [verify_schematic.baml](../scripts/verify_schematic/baml_src/verify_schematic.baml):
 
 ```bash
-python3 .agents/skills/skidl/scripts/verify_schematic.py \
+baml run --project-dir .agents/skills/skidl/scripts/verify_schematic -- \
     schematic/my_board.kicad_sch \
     --netlist my_board.net
 ```
 
-What `verify_schematic.py` checks:
+What `verify_schematic` checks:
 1. Configures macOS KiCad environment variables and adds `/Applications/KiCad/KiCad.app/Contents/MacOS` to `PATH`.
 2. Runs `kicad-cli sch erc --severity-all --format json` and fails on any ERC error or any warning other than benign `lib_symbol_mismatch` (override with `--strict-warnings` or `--allow-all-warnings`).
 3. Checks that the SKiDL `.net` contains no `(lib "NO_LIB")` fallback entries.
@@ -110,4 +110,4 @@ What `verify_schematic.py` checks:
 When a publication-grade, deterministic single-sheet (e.g., A3 landscape) schematic exceeds `schematizer`'s auto-router, use [`kicad-schematic-layout`](../../kicad-schematic-layout/SKILL.md) (`sch_builder.py` + `inspect_schematic_inputs.py`) to drive the `.kicad_sch` S-expression directly from your SKiDL circuit (`build_circuit()`) so every value, footprint, custom field, and net connection retains a single source of truth:
 
 - Parse KiCad 10 `.kicad_sym` files (`KICAD10_SYMBOL_DIR`), recursively flatten `(extends ...)` symbol inheritance, and embed flattened `(lib_symbols ...)` definitions so `kicad-cli` renders cleanly without global library lookup issues.
-- Emit explicit wire coordinates, local `label` / `power` symbols, `PWR_FLAG`s, and deterministic UUIDs, then verify `0` ERC errors and `100%` netlist/DNP parity with `inspect_schematic_inputs.py --verify` or `verify_schematic.py`.
+- Emit explicit wire coordinates, local `label` / `power` symbols, `PWR_FLAG`s, and deterministic UUIDs, then verify `0` ERC errors and `100%` netlist/DNP parity with `inspect_schematic_inputs.py --verify` or `verify_schematic`.

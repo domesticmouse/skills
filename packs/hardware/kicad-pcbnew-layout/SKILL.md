@@ -80,7 +80,7 @@ kicad-cli pcb render --side bottom -o analysis/bottom.png --width 1200 --height 
 ```
 
 Confirm:
-- DRC (`--severity-all`) reports `0` violations/warnings, `0` unconnected items, and `0` schematic parity issues (if a `.kicad_sch` accompanies `Board.kicad_pcb`, verify it with `verify_schematic.py` for `kicad-cli sch export netlist` parity and post-netlist `PWR_FLAG` ERC checks first).
+- DRC (`--severity-all`) reports `0` violations/warnings, `0` unconnected items, and `0` schematic parity issues (if a `.kicad_sch` accompanies `Board.kicad_pcb`, verify it with `baml run --project-dir .agents/skills/skidl/scripts/verify_schematic` for `kicad-cli sch export netlist` parity and post-netlist `PWR_FLAG` ERC checks first).
 - `silk_annotator.py --inspect` exits `0` with `RESULT: PASS` (`0` tether drift, `0` split pairs, `0` overlaps, `0` keepout hits, `0` QR via/track hits).
 - (When optional `aklofas/kicad-happy` is installed) PCB analyzer reports `routing_complete: true`, `unrouted_net_count: 0`, `0` errors, and `0` `VP-001` via-in-pad warnings.
 - Exported CPL CSV contains `0` `DNP` / `TP*` / `FID*` rows.

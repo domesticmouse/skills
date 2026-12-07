@@ -86,5 +86,5 @@ Default terminal palettes often render dim gray comments (`--term-color-8`) or d
 Before copying a `.cast` file into `slides/public/casts/`, run the `/asciinema` skill's trim utility so the player stops cleanly on the final output frame instead of showing `exit` or shell termination prompts:
 
 ```bash
-python3 .agents/skills/asciinema/scripts/trim-cast.py slides/public/casts/demo.cast --in-place
+baml run --project-dir .agents/skills/asciinema/scripts/trim_cast -- slides/public/casts/demo.cast --in-place
 ```

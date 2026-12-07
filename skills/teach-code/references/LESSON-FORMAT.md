@@ -42,7 +42,7 @@ flowchart LR
 ```
 ````
 
-Include a `### Complete <entry-file> Listing` heading (or `## Step N: Complete ... Listing`) right before the full source fence so `scripts/sync_listing.py` can inject and verify the formatted companion source file.
+Include a `### Complete <entry-file> Listing` heading (or `## Step N: Complete ... Listing`) right before the full source fence so `scripts/sync_listing` (`baml run --project-dir .agents/skills/teach-code/scripts/sync_listing`) can inject and verify the formatted companion source file.
 
 ## Interactive Directives
 

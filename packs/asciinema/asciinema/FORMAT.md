@@ -118,7 +118,7 @@ Lines starting with `#` are treated as comments and ignored by parsers:
 ### 5. Web Player Compatibility (`asciinema-player` `< 3.10` vs `>= 3.10`)
 - `asciinema` CLI 3.x records in `asciicast v3` (`"version": 3`) by default.
 - **`asciinema-player` versions `< 3.10.0` (including `3.8.x` and `3.9.x`) only parse `asciicast v1` and `v2`** and fail with the explosion emoji (`💥`) if fed a `{"version": 3}` header.
-- Convert v3 recordings to v2 (`trim-cast.py --to-v2`, `asciinema convert -f asciicast-v2`, or an in-memory JS normalizer passed via `{ data: v2Text }`) whenever targeting `asciinema-player` `< 3.10.0`.
+- Convert v3 recordings to v2 (`baml run --project-dir .agents/skills/asciinema/scripts/trim_cast -- <file> --in-place --to-v2`, `asciinema convert -f asciicast-v2`, or an in-memory JS normalizer passed via `{ data: v2Text }`) whenever targeting `asciinema-player` `< 3.10.0`.
 
 ### 6. Chapter Marker (`"m"`) Timestamp & Cursor-Line Semantics
 - When `asciinema-player` auto-pauses on a marker (`pauseOnMarkers: true`) or seeks to a marker (`player.seek(T_m)`), it evaluates all `"o"` events whose timestamp satisfies `t <= T_m`.

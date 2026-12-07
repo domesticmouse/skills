@@ -1,6 +1,6 @@
 # Circuit Description Markdown Format
 
-Every extracted circuit description must use the following 6-section layout in order so it is both human-readable and machine-parseable by `verify_circuit_md.py` and downstream SKiDL/KiCad scripts.
+Every extracted circuit description must use the following 6-section layout in order so it is both human-readable and machine-parseable by `verify_circuit_md` (`scripts/verify_circuit_md/baml_src/verify_circuit_md.baml`) and downstream SKiDL/KiCad scripts.
 
 ---
 
@@ -53,7 +53,7 @@ A single Markdown table sorted alphabetically/numerically by `Ref`, terminated b
 | --- | --- | --- | --- | --- |
 ```
 
-Include clear keywords in `Category / Spec` so `verify_circuit_md.py` infers the exact pin set:
+Include clear keywords in `Category / Spec` so `verify_circuit_md` infers the exact pin set:
 - Potentiometers / Trimmers: include `Potentiometer` or `Trimmer`
 - Electrolytic / Polarized caps: include `Electrolytic`, `Polarized`, or `Tantalum`
 - Stereo TRS jacks: include `TRS` or `Stereo`; unswitched mono jacks: include `Unswitched`

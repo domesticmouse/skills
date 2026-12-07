@@ -96,9 +96,9 @@ Follow the exact schema in [LESSON-FORMAT.md](./references/LESSON-FORMAT.md). Al
 
 Back every lesson with a real, runnable directory under `apps/<NNNN-lesson-slug>/` (matching the lesson filename stem):
 
-1. **Static Site Builder & Listing Helper (`uv` + `scripts/sync_listing.py`):**
+1. **Static Site Builder & Listing Helper (`uv` + `scripts/sync_listing`):**
    - Use `.venv/bin/python build.py --out-dir _site --check` (created via `uv venv` and `uv pip install markdown-it-py pyyaml`) to compile and validate all Markdown lessons, reference sheets, internal links, and quiz option word counts, removing temporary `_site/` outputs afterward.
-   - Instead of writing or pasting 500–1,500 line `Complete ... Listing` blocks inline, run [scripts/sync_listing.py](./scripts/sync_listing.py) with `--write` to inject the exact formatted companion source into the lesson and `--check` to verify byte-for-byte parity across all lessons.
+   - Instead of writing or pasting 500–1,500 line `Complete ... Listing` blocks inline, run [sync_listing.baml](./scripts/sync_listing/baml_src/sync_listing.baml) via `baml run --project-dir .agents/skills/teach-code/scripts/sync_listing -- --write` to inject the exact formatted companion source into the lesson and `--check` to verify byte-for-byte parity across all lessons (run outside the sandbox if `~/.baml/state.toml` access is restricted).
 2. **Copy-Then-Apply Progression & `.gitignore` Hygiene:**
    - Start at the first lesson (`apps/0001-.../`) and progressively grow the application across lessons.
    - For each subsequent lesson $N$, copy the previous lesson's directory into `apps/<N>/` (using copy-on-write such as `cp -cR` on macOS/APFS when build directories are cloned), apply the new lesson's code and test updates, and update file timestamps (`touch`) if reusing incremental build artifacts so the compiler or test runner always builds the new lesson's code.
@@ -106,7 +106,7 @@ Back every lesson with a real, runnable directory under `apps/<NNNN-lesson-slug>
 3. **Execute, Format, Lint All Targets, Test & Validate After Every Lesson:**
    - Run the formatter first (`cargo fmt`, etc.), then run tests and strict linters across **all targets including unit test modules** (e.g., `cargo clippy --all-targets -- -D warnings`, `-Wall -Wextra -Werror`) against `apps/<NNNN-slug>/` before syncing the listing.
    - Ensure zero compiler/linter warnings and 100% passing tests (plus zero missed mutants when mutation testing is part of the workflow).
-   - **Per-lesson validation gate**: Even when authoring multiple lessons in sequence, run `.venv/bin/python .agents/skills/teach-code/scripts/sync_listing.py --check` and `.venv/bin/python build.py --out-dir _site --check` after **each** lesson so schema, link, or quiz word-count errors never accumulate across files. If anything differs between runnable code/output and lessons, `reference/*.md`, or `assets/course.js`, reconcile immediately before moving on.
+   - **Per-lesson validation gate**: Even when authoring multiple lessons in sequence, run `baml run --project-dir .agents/skills/teach-code/scripts/sync_listing -- --check` and `.venv/bin/python build.py --out-dir _site --check` after **each** lesson so schema, link, or quiz word-count errors never accumulate across files. If anything differs between runnable code/output and lessons, `reference/*.md`, or `assets/course.js`, reconcile immediately before moving on.
 
 ### Visual Design, Layout Rules, Prism.js, Mermaid.js & KaTeX
 

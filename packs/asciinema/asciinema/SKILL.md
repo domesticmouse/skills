@@ -131,17 +131,17 @@ Before publishing or sharing `.cast` files, strip secrets and credential keystro
 
 1. **Verify stdin is stripped**: Default recordings do not capture keystrokes, but if `-I`/`--stdin` was used, `"i"` events must be deleted.
 2. **Scrub Environment Metadata**: Verify `env` in header line 1 contains only safe values (`TERM`, `SHELL`).
-3. **Strip Linux/systemd OSC Metadata**: `sanitize-cast.py` strips Linux/systemd `OSC 3008` (`machineid`, `bootid`, `user`, `hostname`, `cwd`) and `OSC 7` escape sequences *in-place inside `"o"` stdout event payloads* by default (leaving `""` rather than deleting event lines; pass `--keep-osc` to preserve them). Because event lines are preserved in place, **0-based event indices `#0000..#NNNN` do not shift** between raw and sanitized `.cast` files unless `-I`/`--stdin` `"i"` events were removed.
+3. **Strip Linux/systemd OSC Metadata**: `sanitize_cast` (`scripts/sanitize_cast/baml_src/sanitize_cast.baml`) strips Linux/systemd `OSC 3008` (`machineid`, `bootid`, `user`, `hostname`, `cwd`) and `OSC 7` escape sequences *in-place inside `"o"` stdout event payloads* by default (leaving `""` rather than deleting event lines; pass `--keep-osc` to preserve them). Because event lines are preserved in place, **0-based event indices `#0000..#NNNN` do not shift** between raw and sanitized `.cast` files unless `-I`/`--stdin` `"i"` events were removed.
 4. **Redact Output Patterns**: Replace API keys, tokens, or internal URLs in `"o"` events.
 
-Use the bundled utility script [scripts/sanitize-cast.py](scripts/sanitize-cast.py):
+Use the bundled BAML utility [sanitize_cast.baml](scripts/sanitize_cast/baml_src/sanitize_cast.baml):
 
 ```bash
 # Strip stdin events and clean environment metadata
-python3 .agents/skills/asciinema/scripts/sanitize-cast.py session.cast sanitized.cast
+baml run --project-dir .agents/skills/asciinema/scripts/sanitize_cast -- session.cast sanitized.cast
 
 # Strip stdin and redact custom sensitive patterns
-python3 .agents/skills/asciinema/scripts/sanitize-cast.py session.cast sanitized.cast \
+baml run --project-dir .agents/skills/asciinema/scripts/sanitize_cast -- session.cast sanitized.cast \
   --redact "ghp_123456=REDACTED" "internal.corp=example.com"
 ```
 
@@ -156,14 +156,14 @@ sed -E 's/(ghp_[a-zA-Z0-9]{36}|AKIA[0-9A-Z]{16})/REDACTED/g' session.cast > sani
 
 Interactive recordings frequently capture trailing `Ctrl+D` keystrokes, warning prompts (e.g. `press ctrl+d again to exit`), resume text, or dropping back into the shell prompt before session termination, as well as unwanted mid-stream diagnostic commands.
 
-Use the bundled utility script [scripts/trim-cast.py](scripts/trim-cast.py) for trailing exit cleanup and [scripts/mark-cast.py](scripts/mark-cast.py) (with `uv run --with pyte`) for 2D terminal screen simulation and mid-stream range stripping:
+Use the bundled BAML utility [trim_cast.baml](scripts/trim_cast/baml_src/trim_cast.baml) for trailing exit cleanup and [scripts/mark-cast.py](scripts/mark-cast.py) (with `uv run --with pyte`) for 2D terminal screen simulation and mid-stream range stripping:
 
 #### A. Inspect Durations and Detect Exit Sequences
 Inspect recording duration (both raw elapsed time and `idle_time_limit` playback time) and auto-detect trailing exit prompts without modifying the file:
 
 ```bash
 # Print timing analysis and trailing pattern detection
-python3 .agents/skills/asciinema/scripts/trim-cast.py session.cast --info
+baml run --project-dir .agents/skills/asciinema/scripts/trim_cast -- session.cast --info
 ```
 
 #### B. Strip Exit Sequences and Hold Final Frame
@@ -171,19 +171,19 @@ Cut off the trailing exit sequence and append a clean exit event (`"x"`) holding
 
 ```bash
 # Trim in place with default 3.0s final frame hold
-python3 .agents/skills/asciinema/scripts/trim-cast.py session.cast --in-place
+baml run --project-dir .agents/skills/asciinema/scripts/trim_cast -- session.cast --in-place
 
 # Trim and write to a new file with custom 2.0s hold
-python3 .agents/skills/asciinema/scripts/trim-cast.py session.cast trimmed.cast --hold 2.0
+baml run --project-dir .agents/skills/asciinema/scripts/trim_cast -- session.cast trimmed.cast --hold 2.0
 
 # Trim at an explicit pattern or regex
-python3 .agents/skills/asciinema/scripts/trim-cast.py session.cast --in-place --cut-at "press ctrl+d"
+baml run --project-dir .agents/skills/asciinema/scripts/trim_cast -- session.cast --in-place --cut-at "press ctrl+d"
 
 # Trim and convert asciicast v3 -> v2 for asciinema-player <3.10 web compatibility
-python3 .agents/skills/asciinema/scripts/trim-cast.py session.cast --in-place --to-v2
+baml run --project-dir .agents/skills/asciinema/scripts/trim_cast -- session.cast --in-place --to-v2
 ```
 
-- **Checkable Completion Criterion**: Run `python3 .agents/skills/asciinema/scripts/trim-cast.py <file> --info`. Confirm that no trailing exit sequence is detected and duration matches the expected trimmed time.
+- **Checkable Completion Criterion**: Run `baml run --project-dir .agents/skills/asciinema/scripts/trim_cast -- <file> --info`. Confirm that no trailing exit sequence is detected and duration matches the expected trimmed time.
 
 #### C. Simulating Terminal State with `pyte` (via `uv`) & Stripping Mid-Stream Sections (`--verify-strip` / `--strip-range`)
 Always use **`pyte` invoked via `uv`** (`uv run --with pyte python3 ...`) rather than bare `python3` (where `pyte` is typically not installed globally) or custom regex ANSI parsers when inspecting visual screen state or verifying mid-stream cuts. `mark-cast.py` configures `pyte` with `xterm-ghostty` / ECMA-48 extensions so `DECST8C` (`\x1b[?5W`), `CBT` (`\x1b[3Z`), `REP` (`\x1b[5b`), and multi-chunk `OSC 8` hyperlinks render accurately.
@@ -333,6 +333,6 @@ Consult [`references/RUNBOOK-FORMAT.md`](references/RUNBOOK-FORMAT.md) for full 
 3. **Script Each Recording with Verbatim Prompts, Paired Markers & Exit Guardrails**:
    Provide pre-step state checks, copy-pasteable commands/prompts, paired **Before / After** `"m"` stop-point tables (`m1..mN`), explicit `--cut-index <FINAL_EXIT_IDX> --hold 3.0` warnings for any cast that exits `agy` mid-stream, post-recording checklists, and a `Cast ↔ Trajectory Correlation` ledger.
 4. **Enforce an Incremental `Record → Correlate → Post-Process → Verify` Gate**:
-   Include a copy-pasteable `/agy-brain-explorer /asciinema` audit prompt after each recording to match `timestamp` + duration (`trim-cast.py --info`) against `~/.gemini/**/brain/`, Trash aborted takes immediately, run `sanitize-cast.py` → `trim-cast.py` → `mark-cast.py` with `uv run --with pyte ... --render`, and lock telemetry before recording the next take.
+   Include a copy-pasteable `/agy-brain-explorer /asciinema` audit prompt after each recording to match `timestamp` + duration (`trim_cast -- --info`) against `~/.gemini/**/brain/`, Trash aborted takes immediately, run `sanitize_cast` → `trim_cast` → `mark-cast.py` with `uv run --with pyte ... --render`, and lock telemetry before recording the next take.
 
 - **Checkable Completion Criterion**: Every target `.cast` recording and paired **Before / After** `"m"` stop point from the source spec/`TODO.md` appears verbatim in the runbook, every `asciinema rec` command uses `-i 2.0 --window-size 120x36 --overwrite recordings/raw/<name>.cast` without `-I`/`--stdin`, and multi-session recordings include explicit `--cut-index` trim guardrails.

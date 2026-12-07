@@ -40,7 +40,7 @@ SKiDL is a Python library for describing electronic circuits as code and outputt
       )
   ```
   * **macOS Sandbox Symbol Read Caveat**: In macOS sandboxes, `os.path.isdir("/Applications/KiCad/...")` returns `True` (since `stat()` is permitted), but reading `.kicad_sym` files under `/Applications/KiCad/...` raises `PermissionError`. When that happens, SKiDL logs `ERROR: Can't open file: <Lib>` and emits `(libsource (lib "NO_LIB") ...)` in the generated `.net` file. Always execute the SKiDL script outside the sandbox (`BypassSandbox: true`) when generating `.net` and `.xml` outputs against `/Applications/KiCad/...` symbol libraries so `<Lib>` names and `.log` files stay clean.
-* **BAML CLI (for Live JLCPCB Catalog Search)**: The catalog helper (`scripts/jlcpcb_search`) is written in BAML (tested with `baml-cli 0.27.0`). Check with `baml --version`; if missing, install via:
+* **BAML CLI (for Live JLCPCB Catalog Search & Schematic Verification)**: The catalog helper (`scripts/jlcpcb_search`) and schematic verification helper (`scripts/verify_schematic`) are written in BAML (tested with `baml-cli 0.27.0`). Check with `baml --version`; if missing, install via:
   * **macOS / Linux (Homebrew)**: `brew install baml`
   * **macOS / Linux (curl)**: `curl -fsSL https://pkg.boundaryml.com/install.sh | sh -s`
   * **Windows (PowerShell)**: `irm https://pkg.boundaryml.com/install.ps1 | iex`
@@ -184,7 +184,7 @@ generate_schematic(filepath="output_dir", top_name="my_board", flatness=0.0, aut
 generate_dot(file_="circuit.dot")
 ```
 
-* **KiCad 10 `.kicad_sch` Schematics**: When visual `.kicad_sch` files are requested, read [KiCad 10 Schematics & Verification](./references/kicad10_schematics.md) for the verified `@subcircuit` / `flatness=0.0` / negative-rail `.stub = True` / post-netlist `PWR_FLAG` rules, and run [verify_schematic.py](./scripts/verify_schematic.py) to validate ERC and `.net` pin-group parity.
+* **KiCad 10 `.kicad_sch` Schematics**: When visual `.kicad_sch` files are requested, read [KiCad 10 Schematics & Verification](./references/kicad10_schematics.md) for the verified `@subcircuit` / `flatness=0.0` / negative-rail `.stub = True` / post-netlist `PWR_FLAG` rules, and run [verify_schematic.baml](./scripts/verify_schematic/baml_src/verify_schematic.baml) to validate ERC and `.net` pin-group parity.
 
 * **JLCPCB PCBA BOM & Live LCSC Part Search**:
   * To verify live JLCPCB stock, Basic vs. Extended library status (`$0` vs. `$3` feeder setup fee), datasheet links (`dataManualUrl`), and unit pricing before assigning LCSC part numbers, run [jlcpcb_search.baml](./scripts/jlcpcb_search/baml_src/jlcpcb_search.baml) (supports `--basic`, `-o/--output`, and `--delay` for multi-part BOM batches):
@@ -196,7 +196,7 @@ generate_dot(file_="circuit.dot")
   1. Confirm `ERC()` reported `0 errors, 0 warnings` in stdout and `<script>.erc` (note that SKiDL `3.0.0` still emits benign startup notices such as `fp-lib-table` or empty-root-tag warnings in `<script>.log` even when `.erc` is clean—confirm `.log` has no `Can't open file` or component errors).
   2. Verify `<script>.net` contains no `(lib "NO_LIB")` fallback entries (which indicate symbol files were unreadable inside a sandbox).
   3. Verify every row in `jlcpcb_bom.csv` has non-empty `Footprint` and `LCSC Part #` values.
-  4. If `.kicad_sch` schematics were generated, run `python3 .agents/skills/skidl/scripts/verify_schematic.py <schematic.kicad_sch> --netlist <script>.net` to confirm `0` non-`lib_symbol_mismatch` ERC violations and `100%` pin-group parity with `<script>.net`.
+  4. If `.kicad_sch` schematics were generated, run `baml run --project-dir .agents/skills/skidl/scripts/verify_schematic -- <schematic.kicad_sch> --netlist <script>.net` to confirm `0` non-`lib_symbol_mismatch` ERC violations and `100%` pin-group parity with `<script>.net`.
 
 ## 7. Code Quality & Linting (`ruff`)
 
@@ -206,7 +206,7 @@ generate_dot(file_="circuit.dot")
   ruff format <script>.py <script>_sklib.py
   ```
 * **Always Run `ruff` *After* Executing the SKiDL Script**: Running a SKiDL script emits or overwrites `<script>_sklib.py` (the auto-generated backup symbol library) with unformatted code. Always run `ruff check --fix` and `ruff format` *after* the final execution of `<script>.py` so both `<script>.py` and `<script>_sklib.py` remain lint-clean and formatted.
-* **Scoped Target Files**: Target `ruff` specifically at your script, its `<script>_sklib.py` backup library, and any modified skill scripts (e.g., `.agents/skills/skidl/scripts/verify_schematic.py`) rather than `.` so third-party scripts inside `.agents/skills/` are never modified.
+* **Scoped Target Files**: Target `ruff` specifically at your script, its `<script>_sklib.py` backup library, and any modified Python skill scripts rather than `.` so third-party scripts inside `.agents/skills/` are never modified.
 * **Explicit Imports**: In saved circuit scripts, prefer explicit imports (`import builtins` + `from skidl import ERC, POWER, TEMPLATE, Net, NetClass, Part, generate_netlist, generate_xml, subcircuit`) over `from skidl import *`. Never put `NC` or `default_circuit` in `from skidl import ...`; access them via `builtins.NC` and `builtins.default_circuit`. Add `# noqa: E402` if `os.environ` setup precedes the import.
 * **Executable Shebangs**: If including `#!/usr/bin/env python3`, run `chmod +x <script>.py` so `ruff` (`EXE001`) passes.
 
