@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import pathlib
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -311,3 +315,182 @@ class SilkLayoutKicadTests(unittest.TestCase):
                 if hasattr(gi, "GetText") and gi.GetLayer() == pcbnew.F_SilkS
             ]
             self.assertIn("TUNE 100k", user_texts)
+
+    def test_apply_silk_layout_file_lock_warning_and_diff(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            pcb_path = pathlib.Path(td) / "board.kicad_pcb"
+            layout_path = pathlib.Path(td) / "silk_layout.json"
+            pcb_path.write_text(BASE_BOARD_PCB, encoding="utf-8")
+            board = pcbnew.LoadBoard(str(pcb_path))
+            self._add_test_resistor(board, "R1", 120.0, 60.0)
+            board.Save(str(pcb_path))
+
+            layout = {
+                "board_origin_mm": [100.0, 40.0],
+                "board_texts": [
+                    {
+                        "layer": "F.SilkS",
+                        "text": "REV 1.0",
+                        "x": 10.0,
+                        "y": 10.0,
+                        "deg": 0.0,
+                        "height": 1.0,
+                        "thickness": 0.15,
+                    }
+                ],
+                "footprints": {
+                    "R1": {
+                        "ref": None,
+                        "texts": [
+                            {
+                                "layer": "F.SilkS",
+                                "text": "10k",
+                                "x": 20.0,
+                                "y": 17.5,
+                                "deg": 0.0,
+                                "height": 0.8,
+                                "thickness": 0.12,
+                            }
+                        ],
+                    }
+                },
+            }
+            layout_path.write_text(json.dumps(layout), encoding="utf-8")
+
+            pinned, auto_count = self.sl.apply_silk_layout_file(board, layout_path)
+            self.assertEqual(pinned, 1)
+            self.assertEqual(auto_count, 0)
+
+            board_texts = [
+                d.GetText()
+                for d in board.GetDrawings()
+                if isinstance(d, pcbnew.PCB_TEXT) and d.GetLayer() == pcbnew.F_SilkS
+            ]
+            self.assertIn("REV 1.0", board_texts)
+
+            self.assertIsNone(self.sl._check_kicad_lock_warning(pcb_path))
+            lock_path = pcb_path.parent / f"~{pcb_path.name}.lck"
+            lock_path.write_text("", encoding="utf-8")
+            warn = self.sl._check_kicad_lock_warning(pcb_path)
+            self.assertIsNotNone(warn)
+            self.assertIn("NOTICE:", warn)
+            self.assertIn("File -> Revert", warn)
+
+            updated = json.loads(json.dumps(layout))
+            updated["board_texts"][0]["text"] = "REV 2.0"
+            updated["footprints"]["R1"]["texts"][0]["x"] = 21.5
+            changes = self.sl.summarize_silk_diff(layout, updated)
+            joined = "\n".join(changes)
+            self.assertIn("'REV 1.0' -> 'REV 2.0'", joined)
+            self.assertIn("R1:", joined)
+            self.assertIn("(20.0, 17.5, 0.0°) -> (21.5, 17.5, 0.0°)", joined)
+
+    def test_summarize_silk_diff_added_removed_resized_and_optional_deg(self) -> None:
+        old_layout = {
+            "board_texts": [
+                {
+                    "layer": "F.SilkS",
+                    "text": "OLD",
+                    "x": 5.0,
+                    "y": 5.0,
+                    "height": 1.0,
+                    "thickness": 0.15,
+                },
+                {
+                    "layer": "F.SilkS",
+                    "text": "SIZE",
+                    "x": 10.0,
+                    "y": 5.0,
+                    "deg": 0.0,
+                    "height": 0.8,
+                    "thickness": 0.12,
+                },
+            ],
+            "footprints": {},
+        }
+        new_layout = {
+            "board_texts": [
+                {
+                    "layer": "F.SilkS",
+                    "text": "SIZE",
+                    "x": 10.0,
+                    "y": 5.0,
+                    "deg": 0.0,
+                    "height": 1.0,
+                    "thickness": 0.15,
+                },
+                {
+                    "layer": "F.SilkS",
+                    "text": "NEW",
+                    "x": 15.0,
+                    "y": 5.0,
+                },
+            ],
+            "footprints": {},
+        }
+        joined = "\n".join(self.sl.summarize_silk_diff(old_layout, new_layout))
+        self.assertIn("removed 'OLD' from (5.0, 5.0, 0.0°)", joined)
+        self.assertIn("added 'NEW' at (15.0, 5.0, 0.0°)", joined)
+        self.assertIn("h 0.8->1.0, t 0.12->0.15", joined)
+
+    def test_diff_git_baseline_and_cli(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = pathlib.Path(td)
+            subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(
+                ["git", "config", "user.name", "Test User"],
+                cwd=repo,
+                check=True,
+                capture_output=True,
+            )
+            subprocess.run(
+                ["git", "config", "user.email", "test@example.com"],
+                cwd=repo,
+                check=True,
+                capture_output=True,
+            )
+
+            pcb_path = repo / "board.kicad_pcb"
+            pcb_path.write_text(BASE_BOARD_PCB, encoding="utf-8")
+            board = pcbnew.LoadBoard(str(pcb_path))
+            self._add_test_resistor(board, "R1", 120.0, 60.0)
+            self.sl.add_silk_text(
+                board,
+                pcbnew.F_SilkS,
+                "REV 1.0",
+                110.0,
+                50.0,
+                height=1.0,
+                thickness=0.15,
+            )
+            board.Save(str(pcb_path))
+
+            subprocess.run(
+                ["git", "add", "board.kicad_pcb"],
+                cwd=repo,
+                check=True,
+                capture_output=True,
+            )
+            subprocess.run(
+                ["git", "commit", "-m", "Initial board"],
+                cwd=repo,
+                check=True,
+                capture_output=True,
+            )
+
+            self.assertIsNone(self.sl._load_git_baseline_layout(pcb_path, "-bad"))
+
+            # Edit silkscreen label on disk
+            board2 = pcbnew.LoadBoard(str(pcb_path))
+            for d in list(board2.GetDrawings()):
+                if isinstance(d, pcbnew.PCB_TEXT) and d.GetText() == "REV 1.0":
+                    d.SetText("REV 2.0")
+            board2.Save(str(pcb_path))
+
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = self.sl.main(["--pcb", str(pcb_path), "--diff-git"])
+            self.assertEqual(rc, 0)
+            out = buf.getvalue()
+            self.assertIn("Silkscreen diff for board.kicad_pcb vs git HEAD:", out)
+            self.assertIn("renamed 'REV 1.0' -> 'REV 2.0'", out)

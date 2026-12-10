@@ -248,6 +248,70 @@ class SchematicBuilderUnitTests(unittest.TestCase):
             r1_sexp = sb_mod._format_sexp(b._symbol_nodes[1])
             self.assertIn("(on_board no)", r1_sexp)
 
+    def test_datasheet_and_description_field_extraction_and_tilde_normalization(
+        self,
+    ) -> None:
+        net_text = """(export
+  (version "D")
+  (components
+    (comp (ref "R1") (value "10k") (footprint "Resistor_SMD:R_0603_1608Metric")
+      (fields
+        (field (name "Datasheet") "~")
+        (field (name "Description") "Thick film resistor")
+      )
+      (libsource (lib "Device") (part "R"))
+    )
+    (comp (ref "U1") (value "TL072") (footprint "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm")
+      (fields
+        (field (name "Datasheet") "https://www.ti.com/lit/ds/symlink/tl072.pdf")
+        (field (name "Description") "Dual JFET op-amp")
+        (field (name "LCSC") "C12345")
+      )
+      (libsource (lib "Amplifier_Operational") (part "TL072"))
+    )
+    (comp (ref "U2") (value "TL072") (footprint "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm")
+      (fields
+        (field (name "Datasheet") "~")
+      )
+      (libsource (lib "Amplifier_Operational") (part "TL072"))
+    )
+  )
+  (nets)
+)"""
+        with tempfile.TemporaryDirectory() as td:
+            net_path = pathlib.Path(td) / "ds.net"
+            net_path.write_text(net_text, encoding="utf-8")
+            meta = sb_mod.load_netlist_parts_metadata(net_path)
+
+        self.assertEqual(meta["R1"].datasheet, "~")
+        self.assertEqual(meta["R1"].description, "Thick film resistor")
+        self.assertEqual(meta["R1"].fields, {})
+        self.assertEqual(
+            meta["U1"].datasheet, "https://www.ti.com/lit/ds/symlink/tl072.pdf"
+        )
+        self.assertEqual(meta["U1"].description, "Dual JFET op-amp")
+        self.assertEqual(meta["U1"].fields, {"LCSC": "C12345"})
+        self.assertEqual(meta["U2"].datasheet, "~")
+
+        if HAS_KICAD_SYMBOLS:
+            b = sb_mod.SchematicBuilder("ds", meta)
+            b.place("R1", 50.8, 50.8)
+            b.place("U1", 88.9, 50.8, unit=1)
+            b.place("U2", 127.0, 50.8, unit=1)
+            r1_sexp = sb_mod._format_sexp(b._symbol_nodes[0])
+            u1_sexp = sb_mod._format_sexp(b._symbol_nodes[1])
+            u2_sexp = sb_mod._format_sexp(b._symbol_nodes[2])
+            self.assertIn('(property "Datasheet" ""', r1_sexp)
+            self.assertNotIn('(property "Datasheet" "~"', r1_sexp)
+            self.assertIn('(property "Description" "Thick film resistor"', r1_sexp)
+            self.assertIn(
+                '(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tl072.pdf"',
+                u1_sexp,
+            )
+            self.assertNotIn('(property "Datasheet" ""', u2_sexp)
+            self.assertNotIn('(property "Datasheet" "~"', u2_sexp)
+            self.assertIn("tl072", u2_sexp.lower())
+
     @unittest.skipUnless(HAS_KICAD_SYMBOLS, "requires KiCad 10 symbol libraries")
     def test_place_orientations_justify_and_duplicate_guard(self) -> None:
         meta = {
