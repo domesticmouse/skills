@@ -380,3 +380,93 @@ class PcbnewLayoutTemplateKicadTests(unittest.TestCase):
                     routed_layers_at_j1.add(tr.GetLayer())
             self.assertEqual(len(stubs_at_j1), 1)
             self.assertIn(stubs_at_j1[0], routed_layers_at_j1)
+
+    def test_path_score_and_smooth_polylines_45(self) -> None:
+        p_detour = [(0, 0, 0), (0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 2, 1)]
+        self.assertEqual(self.plt.path_score([p_detour]), (1, 1, 4))
+
+        # L-shaped 90-degree bend should be chamfered to a 45-degree diagonal
+        chains: list[tuple[int, int, float, list[tuple[float, float]]]] = [
+            (0, 1, 0.25, [(10.0, 10.0), (14.0, 10.0), (14.0, 14.0)]),
+        ]
+        changes = self.plt.smooth_polylines_45(chains, clearance=0.20)
+        self.assertGreater(changes, 0)
+        pts = chains[0][3]
+        self.assertEqual(pts[0], (10.0, 10.0))
+        self.assertEqual(pts[-1], (14.0, 14.0))
+        self.assertEqual(len(pts), 2)
+
+        # Obstacle near the corner should constrain chamfer size without colliding
+        chains_obs: list[tuple[int, int, float, list[tuple[float, float]]]] = [
+            (0, 1, 0.25, [(10.0, 10.0), (14.0, 10.0), (14.0, 14.0)]),
+        ]
+        self.plt.smooth_polylines_45(
+            chains_obs,
+            vias_geom=[(12.5, 11.5, 0.30, 2)],
+            clearance=0.20,
+        )
+        pts_obs = chains_obs[0][3]
+        for i in range(len(pts_obs) - 1):
+            ax, ay = pts_obs[i]
+            bx, by = pts_obs[i + 1]
+            d = math.sqrt(self.plt._pt_seg_dist2(12.5, 11.5, ax, ay, bx, by))
+            self.assertGreaterEqual(d, 0.125 + 0.30 + 0.20)
+
+    def test_verify_thermal_pour_and_stitch_gnd_voids(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            pcb_path = pathlib.Path(td) / "zones.kicad_pcb"
+            board = self.plt.create_base_board(pcb_path, 0.0, 0.0, 40.0, 30.0)
+            gnd = pcbnew.NETINFO_ITEM(board, "GND")
+            ldo = pcbnew.NETINFO_ITEM(board, "LDO_5V")
+            sig = pcbnew.NETINFO_ITEM(board, "SIG_RING")
+            for ni in (gnd, ldo, sig):
+                board.Add(ni)
+
+            # Unobstructed thermal heatsink zone on F.Cu anchored by a via
+            hs_rect = (4.0, 4.0, 12.0, 12.0)
+            hz = pcbnew.ZONE(board)
+            hz.SetLayer(pcbnew.F_Cu)
+            hz.SetNet(ldo)
+            hz.SetAssignedPriority(1)
+            hz.SetLocalClearance(pcbnew.FromMM(0.20))
+            hz.SetMinThickness(pcbnew.FromMM(0.20))
+            ol = hz.Outline()
+            ol.NewOutline()
+            for px, py in ((4.0, 4.0), (12.0, 4.0), (12.0, 12.0), (4.0, 12.0)):
+                ol.Append(pcbnew.VECTOR2I(pcbnew.FromMM(px), pcbnew.FromMM(py)))
+            board.Add(hz)
+            self.plt.add_via(board, 8.0, 8.0, ldo)
+
+            # Anchor main GND plane on F.Cu/B.Cu outside the isolated B.Cu pocket
+            self.plt.add_via(board, 16.0, 15.0, gnd)
+
+            # Ring of B.Cu signal tracks creating an isolated ~8x8 mm B.Cu GND pocket
+            ring = [
+                (22.0, 10.0, 32.0, 10.0),
+                (32.0, 10.0, 32.0, 20.0),
+                (32.0, 20.0, 22.0, 20.0),
+                (22.0, 20.0, 22.0, 10.0),
+            ]
+            for ax, ay, bx, by in ring:
+                self.plt.add_track(board, pcbnew.B_Cu, ax, ay, bx, by, 0.40, sig)
+
+            self.plt.pour_gnd_zones(
+                board, gnd, 0.0, 0.0, 40.0, 30.0, stitch_voids=False
+            )
+            ok, poly_count, ratio = self.plt.verify_thermal_pour(hz, hs_rect)
+            self.assertTrue(ok)
+            self.assertEqual(poly_count, 1)
+            self.assertGreaterEqual(ratio, 0.95)
+
+            vias_added = self.plt.stitch_gnd_voids(board, gnd, exclude_rects=[hs_rect])
+            self.assertGreaterEqual(vias_added, 1)
+            # At least one newly added GND via should sit inside the 22..32 x 10..20 pocket
+            pocket_vias = [
+                v
+                for v in board.GetTracks()
+                if isinstance(v, pcbnew.PCB_VIA)
+                and v.GetNetname() == "GND"
+                and 22.5 < pcbnew.ToMM(v.GetPosition().x) < 31.5
+                and 10.5 < pcbnew.ToMM(v.GetPosition().y) < 19.5
+            ]
+            self.assertGreaterEqual(len(pocket_vias), 1)

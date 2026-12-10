@@ -494,3 +494,158 @@ class SilkLayoutKicadTests(unittest.TestCase):
             out = buf.getvalue()
             self.assertIn("Silkscreen diff for board.kicad_pcb vs git HEAD:", out)
             self.assertIn("renamed 'REV 1.0' -> 'REV 2.0'", out)
+
+    def _add_test_header(
+        self,
+        board: pcbnew.BOARD,
+        ref: str,
+        pad_specs: list[tuple[str, float, float, str]],
+    ) -> pcbnew.FOOTPRINT:
+        fp = pcbnew.FOOTPRINT(board)
+        board.Add(fp)
+        cx = sum(x for _, x, _, _ in pad_specs) / len(pad_specs)
+        cy = sum(y for _, _, y, _ in pad_specs) / len(pad_specs)
+        fp.SetPosition(pcbnew.VECTOR2I(pcbnew.FromMM(cx), pcbnew.FromMM(cy)))
+        fp.SetReference(ref)
+        fp.SetValue("Header")
+        fp.Reference().SetVisible(False)
+        fp.Value().SetVisible(False)
+        for pnum, px, py, net_name in pad_specs:
+            ni = board.FindNet(net_name)
+            if ni is None and net_name:
+                ni = pcbnew.NETINFO_ITEM(board, net_name)
+                board.Add(ni)
+            pad = pcbnew.PAD(fp)
+            pad.SetAttribute(pcbnew.PAD_ATTRIB_PTH)
+            pad.SetShape(pcbnew.PAD_SHAPE_CIRCLE)
+            pad.SetSize(pcbnew.VECTOR2I(pcbnew.FromMM(1.6), pcbnew.FromMM(1.6)))
+            pad.SetDrillSize(pcbnew.VECTOR2I(pcbnew.FromMM(1.0), pcbnew.FromMM(1.0)))
+            pad.SetPosition(pcbnew.VECTOR2I(pcbnew.FromMM(px), pcbnew.FromMM(py)))
+            pad.SetLayerSet(pcbnew.LSET.AllCuMask())
+            pad.SetName(pnum)
+            if ni is not None:
+                pad.SetNet(ni)
+            fp.Add(pad)
+        return fp
+
+    def test_place_header_pin_labels_min_height_and_duplicate_ref_warning(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            pcb_path = pathlib.Path(td) / "hdr.kicad_pcb"
+            pcb_path.write_text(BASE_BOARD_PCB, encoding="utf-8")
+            board = pcbnew.LoadBoard(str(pcb_path))
+
+            # 2x2 vertical header (H1) and 1x3 horizontal header (J1)
+            h1 = self._add_test_header(
+                board,
+                "H1",
+                [
+                    ("1", 112.0, 52.0, "/SDA"),
+                    ("2", 114.54, 52.0, "unconnected-(H1-Pad2)"),
+                    ("3", 112.0, 54.54, "/SCL"),
+                    ("4", 114.54, 54.54, "GND"),
+                ],
+            )
+            j1 = self._add_test_header(
+                board,
+                "J1",
+                [
+                    ("1", 122.0, 62.0, "GND"),
+                    ("2", 124.54, 62.0, "SWCLK"),
+                    ("3", 127.08, 62.0, "+5V"),
+                ],
+            )
+            grid = self.sa.SilkGrid(board)
+
+            # Requesting sub-minimum 0.60/0.10 must be clamped to >= 0.80/0.15
+            placed_h1 = self.sa.place_header_pin_labels(
+                grid, board, h1, height=0.60, thickness=0.10
+            )
+            self.assertEqual(len(placed_h1), 4)
+            placed_j1 = self.sa.place_header_pin_labels(
+                grid, board, j1, height=0.70, thickness=0.12
+            )
+            self.assertEqual(len(placed_j1), 6)  # 3 pins x 2 sides
+
+            board_texts = [
+                d for d in board.GetDrawings() if isinstance(d, pcbnew.PCB_TEXT)
+            ]
+            texts_set = {t.GetText() for t in board_texts}
+            self.assertIn("SDA", texts_set)
+            self.assertIn("NC", texts_set)
+            self.assertIn("SCL", texts_set)
+            self.assertIn("SWCLK", texts_set)
+            for t in board_texts:
+                if t.GetLayer() in (pcbnew.F_SilkS, pcbnew.B_SilkS):
+                    self.assertGreaterEqual(pcbnew.ToMM(t.GetTextHeight()), 0.80 - 1e-6)
+                    self.assertGreaterEqual(
+                        pcbnew.ToMM(t.GetTextThickness()), 0.15 - 1e-6
+                    )
+
+            # Also verify duplicate board/footprint REF warning in inspect_board_silk
+            h1.Reference().SetLayer(pcbnew.F_SilkS)
+            h1.Reference().SetPosition(
+                pcbnew.VECTOR2I(pcbnew.FromMM(113.27), pcbnew.FromMM(48.0))
+            )
+            h1.Reference().SetVisible(True)
+            self.sa.place_board_label(
+                grid,
+                board,
+                0,
+                "H1 LH",
+                target=(113.27, 45.5),
+                height=0.80,
+                thickness=0.15,
+            )
+            board.Save(str(pcb_path))
+
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.sa.inspect_board_silk(pcb_path)
+            self.assertIn("DUPLICATE BOARD/FP LABEL", buf.getvalue())
+
+    def test_place_header_pin_labels_rotated_2xN_and_horizontal_offset(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            pcb_path = pathlib.Path(td) / "hdr_rot.kicad_pcb"
+            pcb_path.write_text(BASE_BOARD_PCB, encoding="utf-8")
+            board = pcbnew.LoadBoard(str(pcb_path))
+
+            # 180-degree rotated 2x2 vertical header: odd pins on RIGHT, even pins on LEFT
+            h_rot = self._add_test_header(
+                board,
+                "H2",
+                [
+                    ("1", 114.54, 54.54, "/TX"),
+                    ("2", 112.0, 54.54, "/RX"),
+                    ("3", 114.54, 52.0, "GND"),
+                    ("4", 112.0, 52.0, "+3V3"),
+                ],
+            )
+            # 1x2 horizontal header placed with negative offset_mm (above header)
+            j_top = self._add_test_header(
+                board,
+                "J2",
+                [
+                    ("1", 125.0, 62.0, "SDA"),
+                    ("2", 127.54, 62.0, "SCL"),
+                ],
+            )
+            grid = self.sa.SilkGrid(board)
+
+            placed_rot = self.sa.place_header_pin_labels(grid, board, h_rot)
+            self.assertEqual(len(placed_rot), 4)
+            # Odd pins (1, 3) are physically on the right column -> labels right of mid_x
+            self.assertGreater(placed_rot[(0, "1")][0], 114.54)
+            self.assertGreater(placed_rot[(0, "3")][0], 114.54)
+            # Even pins (2, 4) are physically on the left column -> labels left of mid_x
+            self.assertLess(placed_rot[(0, "2")][0], 112.0)
+            self.assertLess(placed_rot[(0, "4")][0], 112.0)
+
+            placed_top = self.sa.place_header_pin_labels(
+                grid, board, j_top, sides=(0,), offset_mm=-0.40
+            )
+            self.assertEqual(len(placed_top), 2)
+            # Negative offset_mm places rotated labels cleanly above the header pads
+            self.assertLess(placed_top[(0, "1")][1], 62.0 - 1.0)
+            self.assertLess(placed_top[(0, "2")][1], 62.0 - 1.0)
