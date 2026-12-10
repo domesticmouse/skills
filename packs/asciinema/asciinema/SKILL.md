@@ -21,6 +21,22 @@ Identify the user's objective and choose the matching workflow:
 8. [Self-Host an asciinema Server](#8-self-host-an-asciinema-server)
 9. [Author an Operator Recording Runbook (`RUNSHEET.md` / `EXPERIMENT_RUNBOOK.md`)](#9-author-an-operator-recording-runbook-runsheetmd--experiment_runbookmd)
 
+## Prerequisites (BAML CLI)
+
+Workflows 4 ([`sanitize_cast.baml`](scripts/sanitize_cast/baml_src/sanitize_cast.baml)) and 5 ([`trim_cast.baml`](scripts/trim_cast/baml_src/trim_cast.baml)) require the BAML CLI (`baml`, tested with `baml-cli 0.27.0`).
+
+1. **Confirm `baml` is installed** before running either helper:
+   ```bash
+   baml --version
+   ```
+   If `baml --version` fails with a sandbox or `~/.baml` permission error (or `command not found` due to a sandboxed `$HOME` path), retry with `BypassSandbox: true` before concluding `baml` is missing.
+2. **If `baml` is missing**, guide the user to install it per the [BAML Quickstart](https://boundaryml.com/quickstart) using the command for their OS, then re-run `baml --version`:
+   - **macOS / Linux (Homebrew)**: `brew install baml`
+   - **macOS / Linux (install script)**: `curl -fsSL https://pkg.boundaryml.com/install.sh | sh -s`
+   - **Arch Linux**: `yay -S baml-bin`
+   - **Windows (PowerShell)**: `irm https://pkg.boundaryml.com/install.ps1 | iex`
+3. **Sandbox & first-run note**: The first `baml` invocation downloads the toolchain into `~/.baml/` (requiring network access), and every run reads `~/.baml/state.toml`. If a sandboxed terminal blocks `~/.baml`, re-run the `baml` command with `BypassSandbox: true`.
+
 ---
 
 ### 1. Record a Terminal Session

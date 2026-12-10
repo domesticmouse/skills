@@ -94,11 +94,29 @@ Follow the exact schema in [LESSON-FORMAT.md](./references/LESSON-FORMAT.md). Al
 
 ### Runnable Per-Lesson Companion Apps (`apps/<NNNN-lesson-slug>/`)
 
+#### Prerequisites (BAML CLI for `sync_listing`)
+
+The listing synchronizer ([`sync_listing.baml`](./scripts/sync_listing/baml_src/sync_listing.baml)) requires the BAML CLI (`baml`, tested with `baml-cli 0.27.0`).
+
+1. **Confirm `baml` is installed** before running `sync_listing`:
+   ```bash
+   baml --version
+   ```
+   If `baml --version` fails with a sandbox or `~/.baml` permission error (or `command not found` due to a sandboxed `$HOME` path), retry with `BypassSandbox: true` before concluding `baml` is missing.
+2. **If `baml` is missing**, guide the user to install it per the [BAML Quickstart](https://boundaryml.com/quickstart) using the command for their OS, then re-run `baml --version`:
+   - **macOS / Linux (Homebrew)**: `brew install baml`
+   - **macOS / Linux (install script)**: `curl -fsSL https://pkg.boundaryml.com/install.sh | sh -s`
+   - **Arch Linux**: `yay -S baml-bin`
+   - **Windows (PowerShell)**: `irm https://pkg.boundaryml.com/install.ps1 | iex`
+3. **Sandbox & first-run note**: The first `baml` invocation downloads the toolchain into `~/.baml/` (requiring network access), and every run reads `~/.baml/state.toml`. Run `baml` with `BypassSandbox: true` if `~/.baml` is sandbox-restricted.
+
+#### Companion App Workflow
+
 Back every lesson with a real, runnable directory under `apps/<NNNN-lesson-slug>/` (matching the lesson filename stem):
 
 1. **Static Site Builder & Listing Helper (`uv` + `scripts/sync_listing`):**
    - Use `.venv/bin/python build.py --out-dir _site --check` (created via `uv venv` and `uv pip install markdown-it-py pyyaml`) to compile and validate all Markdown lessons, reference sheets, internal links, and quiz option word counts, removing temporary `_site/` outputs afterward.
-   - Instead of writing or pasting 500–1,500 line `Complete ... Listing` blocks inline, run [sync_listing.baml](./scripts/sync_listing/baml_src/sync_listing.baml) via `baml run --project-dir .agents/skills/teach-code/scripts/sync_listing -- --write` to inject the exact formatted companion source into the lesson and `--check` to verify byte-for-byte parity across all lessons (run outside the sandbox if `~/.baml/state.toml` access is restricted).
+   - Instead of writing or pasting 500–1,500 line `Complete ... Listing` blocks inline, run [sync_listing.baml](./scripts/sync_listing/baml_src/sync_listing.baml) via `baml run --project-dir .agents/skills/teach-code/scripts/sync_listing -- --write` to inject the exact formatted companion source into the lesson and `--check` to verify byte-for-byte parity across all lessons.
 2. **Copy-Then-Apply Progression & `.gitignore` Hygiene:**
    - Start at the first lesson (`apps/0001-.../`) and progressively grow the application across lessons.
    - For each subsequent lesson $N$, copy the previous lesson's directory into `apps/<N>/` (using copy-on-write such as `cp -cR` on macOS/APFS when build directories are cloned), apply the new lesson's code and test updates, and update file timestamps (`touch`) if reusing incremental build artifacts so the compiler or test runner always builds the new lesson's code.
