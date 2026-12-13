@@ -134,6 +134,11 @@ npx skills add domesticmouse/skills/packs/gpui
 An Antigravity plugin (and `skills.sh`-compatible pack, see [`plugin.json`](packs/hardware/plugin.json) and [`packs/hardware/README.md`](packs/hardware/README.md)) for electronic circuit design, schematic extraction and layout, automated 2-layer KiCad 10 PCB layout, silkscreen/fabrication markup, PCBA workflows, and Eurorack front panels:
 
 ```bash
+# Install as an Antigravity plugin (single toggleable bundle)
+git clone https://github.com/domesticmouse/skills.git
+agy plugin install ./skills/packs/hardware
+
+# Or install the skills directly via skills.sh
 npx skills add domesticmouse/skills/packs/hardware
 ```
 

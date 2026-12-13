@@ -19,13 +19,43 @@ Pair this plugin with [`aklofas/kicad-happy`](https://github.com/aklofas/kicad-h
 
 ## Installation
 
-Install as a skill pack via `skills.sh`:
+### Antigravity Plugin (Recommended)
+
+Install as a single toggleable plugin bundle using the Antigravity CLI (`agy`):
+
+```bash
+git clone https://github.com/domesticmouse/skills.git
+agy plugin install ./skills/packs/hardware
+```
+
+Manage it from the Antigravity UI (**Customizations**) or CLI:
+
+```bash
+agy plugin list
+agy plugin disable domesticmouse-hardware
+agy plugin enable domesticmouse-hardware
+```
+
+To live-link a local checkout so `git pull` updates the plugin automatically, add an entry to `~/.gemini/config/plugins.json` (or `.agents/plugins.json` in a workspace):
+
+```json
+{
+  "entries": [
+    {
+      "path": "~/path/to/skills/packs",
+      "include_only": ["hardware"]
+    }
+  ]
+}
+```
+
+### Skills-Only (`skills.sh`)
+
+To install just the 8 skills without plugin-level toggling:
 
 ```bash
 npx skills add domesticmouse/skills/packs/hardware
 ```
-
-Or install as an Antigravity plugin from this repository's `packs/hardware` directory (e.g., copying or symlinking `packs/hardware` into `~/.gemini/config/plugins/domesticmouse-hardware`).
 
 ## License
 
