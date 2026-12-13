@@ -1,4 +1,4 @@
-"""Unit and macOS end-to-end tests for packs/hardware/describe-schematic-pdf."""
+"""Unit and macOS end-to-end tests for packs/hardware/skills/describe-schematic-pdf."""
 
 from __future__ import annotations
 
@@ -12,7 +12,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SCRIPTS_DIR = ROOT / "packs" / "hardware" / "describe-schematic-pdf" / "scripts"
+SCRIPTS_DIR = (
+    ROOT / "packs" / "hardware" / "skills" / "describe-schematic-pdf" / "scripts"
+)
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import render_schematic_tiles

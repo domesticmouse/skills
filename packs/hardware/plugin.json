@@ -1,0 +1,21 @@
+{
+  "name": "domesticmouse-hardware",
+  "displayName": "Domesticmouse Hardware",
+  "description": "Electronic circuit design, schematic PDF extraction, SKiDL and KiCad 10 schematic/2-layer PCB layout, collision-free silkscreen markup, JLCPCB PCBA workflows, and 3U Eurorack front panels.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Brett Morgan",
+    "url": "https://github.com/domesticmouse"
+  },
+  "homepage": "https://github.com/domesticmouse/skills/tree/main/packs/hardware",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/domesticmouse/skills.git"
+  },
+  "logo": "assets/logo.png",
+  "suggestedPrompts": [
+    "Extract a schematic PDF page and write a verified Markdown circuit specification",
+    "Generate a KiCad 10 schematic and routed 2-layer PCB with silkscreen markup from a SKiDL netlist",
+    "Design a mated 3U Eurorack front panel with clearance-audited SVG artwork for JLCPCB"
+  ]
+}

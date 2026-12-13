@@ -12,7 +12,7 @@ import unittest
 import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SCRIPT_DIR = ROOT / "packs/hardware/extract-pdf-schematic/scripts"
+SCRIPT_DIR = ROOT / "packs/hardware/skills/extract-pdf-schematic/scripts"
 SCRIPT_PATH = SCRIPT_DIR / "extract_schematic.py"
 
 if str(SCRIPT_DIR) not in sys.path:

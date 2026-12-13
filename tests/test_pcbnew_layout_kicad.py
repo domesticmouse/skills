@@ -14,7 +14,7 @@ except ImportError:
     HAS_PCBNEW = False
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-LAYOUT_SCRIPT_DIR = ROOT / "packs/hardware/kicad-pcbnew-layout/scripts"
+LAYOUT_SCRIPT_DIR = ROOT / "packs/hardware/skills/kicad-pcbnew-layout/scripts"
 if HAS_PCBNEW and str(LAYOUT_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(LAYOUT_SCRIPT_DIR))
 

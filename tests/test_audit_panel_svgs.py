@@ -15,7 +15,7 @@ if HAS_PIL_NUMPY:
     from PIL import Image, ImageDraw
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SCRIPT_DIR = ROOT / "packs/hardware/eurorack-panel/scripts"
+SCRIPT_DIR = ROOT / "packs/hardware/skills/eurorack-panel/scripts"
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 

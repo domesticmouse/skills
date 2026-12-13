@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SCH_SCRIPT_DIR = ROOT / "packs/hardware/kicad-schematic-layout/scripts"
+SCH_SCRIPT_DIR = ROOT / "packs/hardware/skills/kicad-schematic-layout/scripts"
 if str(SCH_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCH_SCRIPT_DIR))
 

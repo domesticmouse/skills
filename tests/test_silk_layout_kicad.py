@@ -17,7 +17,7 @@ except ImportError:
     HAS_PCBNEW = False
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SILK_SCRIPT_DIR = ROOT / "packs/hardware/kicad-silkscreen-markup/scripts"
+SILK_SCRIPT_DIR = ROOT / "packs/hardware/skills/kicad-silkscreen-markup/scripts"
 if HAS_PCBNEW and str(SILK_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SILK_SCRIPT_DIR))
 

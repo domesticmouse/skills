@@ -9,7 +9,7 @@ import unittest
 HAS_PCBNEW = importlib.util.find_spec("pcbnew") is not None
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SCRIPT_DIR = ROOT / "packs/hardware/eurorack-panel/scripts"
+SCRIPT_DIR = ROOT / "packs/hardware/skills/eurorack-panel/scripts"
 if HAS_PCBNEW and str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 

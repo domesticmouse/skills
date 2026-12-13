@@ -13,7 +13,7 @@ except ImportError:
     HAS_PIL = False
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SCRIPT_DIR = ROOT / "packs/hardware/kicad-silkscreen-markup/scripts"
+SCRIPT_DIR = ROOT / "packs/hardware/skills/kicad-silkscreen-markup/scripts"
 
 if HAS_PIL and str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))

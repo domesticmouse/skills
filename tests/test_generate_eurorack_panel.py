@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PANEL_SCRIPT_DIR = ROOT / "packs/hardware/eurorack-panel/scripts"
+PANEL_SCRIPT_DIR = ROOT / "packs/hardware/skills/eurorack-panel/scripts"
 if str(PANEL_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(PANEL_SCRIPT_DIR))
 
