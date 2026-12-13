@@ -129,9 +129,9 @@ npx skills add domesticmouse/skills/packs/gpui
 
 - **[`gpui-kit`](packs/gpui/gpui-kit/SKILL.md):** Window bootstrapping (`Root` and notification toasts), headless-testable view constructors, controlled `Input`/`Textarea`/`Editor` states, live `TextView::markdown` task-list toggling via `WeakEntity`, `h_resizable` split panes, segmented `TabBar`s, and typed keyboard action dispatch.
 
-### [`packs/hardware`](packs/hardware) — Embedded & Hardware Development Pack
+### [`packs/hardware`](packs/hardware) — Hardware Development Pack
 
-Skills for electronic circuit design, automated 2-layer KiCad 10 PCB layout, silkscreen/fabrication markup, PCBA workflows, Eurorack front panels, embedded systems, RTOS development, and board bring-up:
+Skills for electronic circuit design, schematic extraction and layout, automated 2-layer KiCad 10 PCB layout, silkscreen/fabrication markup, PCBA workflows, and Eurorack front panels:
 
 ```bash
 npx skills add domesticmouse/skills/packs/hardware
@@ -146,12 +146,11 @@ npx skills add domesticmouse/skills/packs/hardware
 - **[`kicad-pcbnew-layout`](packs/hardware/kicad-pcbnew-layout/SKILL.md):** Programmatically generate, place, route, and `GND`-copper-pour 2-layer KiCad 10 boards (`.kicad_pcb`) from `.net` netlists using KiCad's `pcbnew` Python API ([`pcbnew_layout_template.py`](packs/hardware/kicad-pcbnew-layout/scripts/pcbnew_layout_template.py)), supporting width-aware clearance and per-net via sizing in `GridRouter` while avoiding segfaults, `VP-001` via-in-pad warnings, `holes_co_located`, and `track_dangling` DRC errors, with reference guides ([`kicad10_pcbnew_api.md`](packs/hardware/kicad-pcbnew-layout/references/kicad10_pcbnew_api.md), [`routing_and_dfm_patterns.md`](packs/hardware/kicad-pcbnew-layout/references/routing_and_dfm_patterns.md)).
 - **[`kicad-schematic-layout`](packs/hardware/kicad-schematic-layout/SKILL.md):** Generate clean, wired single-sheet A3 KiCad 10 `.kicad_sch` schematics from a SKiDL circuit or Eeschema `.net` netlist (optionally matching a reference schematic PDF) using a deterministic KiCad 10 S-expression builder ([`sch_builder.py`](packs/hardware/kicad-schematic-layout/scripts/sch_builder.py)) with `(extends ...)` symbol flattening, grid/pin coordinate transforms, `section_box()` zone frames, upright rotated/mirrored symbol text & justification compensation, automatic T-junction detection, and `PWR_FLAG`-isolated (`pwr_flag()`) ERC + 100% netlist/DNP/BOM equivalence verification ([`inspect_schematic_inputs.py`](packs/hardware/kicad-schematic-layout/scripts/inspect_schematic_inputs.py)), backed by KiCad 10 symbol/wiring mechanics ([`kicad10_sch_mechanics.md`](packs/hardware/kicad-schematic-layout/references/kicad10_sch_mechanics.md)).
 - **[`kicad-silkscreen-markup`](packs/hardware/kicad-silkscreen-markup/SKILL.md):** Apply collision-free, locally tethered Reference and user-text Value silkscreen pairs (automatically switching resistors and capacitors `R*`/`C*` to concise value-only labels on dense boards), SMD/THT `.Fab` body keepouts, `B.SilkS`-mirrored callouts, dual-sided THT/test-point labels, component polarity indicators, `5x5 mm` JLCPCB QR placeholders, complete `B.Fab` fabrication notes, declarative `silk_layout.json` extraction/restamping and KiCad GUI content/position synchronization (`--diff-git`, `apply_silk_layout_file`, [`silk_layout.py`](packs/hardware/kicad-silkscreen-markup/scripts/silk_layout.py)), mm-ruler 3D silkscreen previews ([`render_silk_preview.py`](packs/hardware/kicad-silkscreen-markup/scripts/render_silk_preview.py)), and the `--inspect` tether-drift/collision failure detector CLI ([`silk_annotator.py`](packs/hardware/kicad-silkscreen-markup/scripts/silk_annotator.py)).
-- **[`nuttx-architecture`](packs/hardware/nuttx-architecture/SKILL.md):** Architectural guide and development workflows for the Apache NuttX RTOS (`nuttx`) and user-space application suite (`apps`) repositories, including board porting (Renesas RA4M1 targets), device drivers, kernel subsystems, and NuttShell (`nsh`) applications.
 - **[`skidl`](packs/hardware/skidl/SKILL.md):** Circuit design in Python with SKiDL for generating KiCad netlists (`.net`), PCBs, XML BOMs, hierarchical subcircuits, Electrical Rules Checking (`ERC`), KiCad 10 `.kicad_sch` schematic verification (BAML helper [`verify_schematic.baml`](packs/hardware/skidl/scripts/verify_schematic/baml_src/verify_schematic.baml)), and live-verified JLCPCB/LCSC PCBA BOM CSVs (BAML helper [`jlcpcb_search.baml`](packs/hardware/skidl/scripts/jlcpcb_search/baml_src/jlcpcb_search.baml)), with reference guides ([`kicad10_schematics.md`](packs/hardware/skidl/references/kicad10_schematics.md), [`eurorack_parts.md`](packs/hardware/skidl/references/eurorack_parts.md), [`jlcpcb_bom.md`](packs/hardware/skidl/references/jlcpcb_bom.md), [`advanced_patterns.md`](packs/hardware/skidl/references/advanced_patterns.md)).
 
 ## Repository Structure
 
-Default skills live under `skills/`, and optional skill groups live under `packs/<pack-name>/`:
+Default skills live under `skills/`, optional skill groups live under `packs/<pack-name>/`, and retired skills are archived under `retired/`:
 
 ```text
 ├── skills/
@@ -160,12 +159,14 @@ Default skills live under `skills/`, and optional skill groups live under `packs
 │       ├── references/     # Optional: additional documentation loaded on demand
 │       ├── scripts/        # Optional: helper scripts and utilities
 │       └── resources/      # Optional: templates, components, and static assets
-└── packs/
-    └── <pack-name>/
-        └── <skill-name>/
-            ├── SKILL.md
-            ├── references/
-            └── scripts/
+├── packs/
+│   └── <pack-name>/
+│       └── <skill-name>/
+│           ├── SKILL.md
+│           ├── references/
+│           └── scripts/
+└── retired/
+    └── <skill-name>/       # Archived skills excluded from default and pack installs
 ```
 
 ## License
