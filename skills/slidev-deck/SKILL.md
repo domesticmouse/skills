@@ -10,6 +10,23 @@ Procedural runbook, reusable Vue components/layouts, and server tooling for buil
 
 Works alongside `/asciinema` (recording, sanitizing, and trimming `.cast` files), `/ios-simulator-screenshot` (staging and verifying mobile simulator screen captures under `artifacts/screenshots/<project_name>/`), and `/crop-image` (trimming transparent margins and solid borders on slide images).
 
+## Prerequisites & Tool Audit
+
+Before scaffolding, building, or starting the Slidev dev server, verify the required CLI tools are installed and meet minimum versions (`node >= 18`):
+
+```bash
+node --version
+npm --version
+command -v git curl lsof
+```
+
+- **Node.js (v18+) & `npm`**:
+  - **macOS / Linux (Homebrew)**: `brew install node` (or `brew install fnm` / `nvm` if managing multiple Node versions).
+  - **Shell configuration**:
+    - With Homebrew on Apple Silicon, ensure `eval "$(/opt/homebrew/bin/brew shellenv)"` is in `~/.zshrc` (or `~/.bashrc`).
+    - With `fnm`, add `eval "$(fnm env --use-on-cd --shell zsh)"` to `~/.zshrc` (or `--shell bash` in `~/.bashrc`), then reload with `source ~/.zshrc` and re-run `node --version`.
+- **`git`, `curl`, `lsof`** (used by `scripts/slides-server.sh`): Pre-installed on macOS; on Linux install via your package manager (`sudo apt install git curl lsof` / `sudo dnf install git curl lsof`).
+
 ## Workflows
 
 Choose the matching workflow based on your objective:

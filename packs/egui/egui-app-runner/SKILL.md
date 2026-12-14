@@ -17,6 +17,25 @@ In a multi-crate Cargo workspace with separate binary targets (`<app>`, `<app>-c
 - `<app>-web` (`apps/<app>-web`) — WebAssembly browser application
 - `xtask` (`xtask`) — workspace build, test, and verification runner (`cargo xtask ...`)
 
+## Prerequisites & Tool Audit
+
+Before launching native, CLI, TCP control, or WebAssembly targets, verify the required tools are installed and on `PATH`:
+
+```sh
+cargo --version
+# For §3 TCP control channel examples:
+command -v nc
+# For §4 WebAssembly browser builds:
+rustup target list --installed | grep wasm32-unknown-unknown
+trunk --version
+```
+
+- **Rust & Cargo (`rustup`)**: Install via `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh` (or `brew install rustup && rustup-init` on macOS). Add `export PATH="$HOME/.cargo/bin:$PATH"` (or `source "$HOME/.cargo/env"`) to `~/.zshrc` / `~/.bashrc` and reload with `source ~/.zshrc`.
+- **WebAssembly target & `trunk`** (§4):
+  - `rustup target add wasm32-unknown-unknown`
+  - **macOS / Linux (Homebrew)**: `brew install trunk` (or `cargo install --locked trunk`, ensuring `$HOME/.cargo/bin` is on `PATH`).
+- **`nc` (netcat)** (§3): Pre-installed on macOS; on Linux install with `sudo apt install netcat-openbsd` or `sudo dnf install nmap-ncat`.
+
 ---
 
 ## 1. Run the Native Desktop App (`<app>`)

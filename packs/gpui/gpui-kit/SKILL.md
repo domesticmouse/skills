@@ -11,6 +11,18 @@ description: >-
 
 Use these verified API patterns when building or teaching `gpui-kit` desktop applications. All signatures below are verified against `gpui-kit = "0.9.1"` (`cargo clippy --all-targets -- -D warnings` clean).
 
+## Prerequisites & Tool Audit
+
+Before compiling, testing, or linting a `gpui-kit` project, confirm Rust, Cargo, and Clippy are installed and on `PATH`:
+
+```sh
+cargo --version
+cargo clippy --version
+```
+
+- **If missing**, install Rust via `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh` (or `brew install rustup && rustup-init` on macOS) and add Clippy with `rustup component add clippy`.
+- **Shell configuration**: Add `export PATH="$HOME/.cargo/bin:$PATH"` (or `source "$HOME/.cargo/env"`) to `~/.zshrc` (macOS/zsh) or `~/.bashrc` (bash), reload with `source ~/.zshrc`, and re-run `cargo --version`.
+
 ## 1. Window Bootstrapping & Notifications (`Root` Included)
 
 `gpui_kit::open_window` automatically wraps your root view inside `gpui_kit::component::Root`. Do **not** manually construct an outer `Root` wrapper unless you need custom modal/sheet hosting beyond standard window setup.

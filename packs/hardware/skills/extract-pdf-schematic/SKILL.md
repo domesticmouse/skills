@@ -11,7 +11,18 @@ description: >-
 
 Extract a single schematic page from a PDF into a cropped, upright, lossless vector PDF using [extract_schematic.py](./scripts/extract_schematic.py).
 
-**Platform & Prerequisites:** macOS only — requires `osascript` (`PDFKit` / `AppKit`) and Xcode Command Line Tools (`swift` / `CoreGraphics`), with zero external Python packages.
+## Prerequisites & Tool Audit
+
+macOS only — before running `extract_schematic.py`, verify `python3`, `osascript` (built into macOS), and `swift` (Xcode Command Line Tools) are installed and usable:
+
+```bash
+python3 --version
+command -v osascript
+xcode-select -p && swift --version
+```
+
+- **Xcode Command Line Tools (`swift` / `CoreGraphics`)**: If `xcode-select -p` or `swift --version` fails, guide the user to run `xcode-select --install`, complete the installer prompt, and re-run `swift --version`.
+- **Python 3 (`python3`)**: Zero external Python packages are required. If missing, install via `brew install python` and ensure `eval "$(/opt/homebrew/bin/brew shellenv)"` is in `~/.zshrc` (or `~/.bashrc`), then reload with `source ~/.zshrc`.
 
 ## Steps
 

@@ -10,6 +10,27 @@ Procedural runbook and tooling for inspecting image boundaries, trimming empty m
 
 Includes a zero-dependency Python 3 utility ([crop.py](./scripts/crop.py)) for bit-perfect PNG handling and automatic fallback to Pillow when installed.
 
+## Prerequisites & Tool Audit
+
+Before running any workflow, verify the required tools are installed and on `PATH`:
+
+```bash
+python3 --version
+# Optional (only for JPEG/WebP images, or check `uv` to run with Pillow on demand):
+python3 -c "import PIL" 2>/dev/null || uv --version
+# Optional (macOS built-in for center/fixed-size crops & metadata):
+command -v sips
+```
+
+- **Python 3.9+ (`python3`)**:
+  - **macOS (Homebrew)**: `brew install python`
+  - **Linux**: `sudo apt install python3` (Debian/Ubuntu) or `sudo dnf install python3` (Fedora)
+  - **Shell configuration**: If Homebrew Python is installed on Apple Silicon and not on `PATH`, add `eval "$(/opt/homebrew/bin/brew shellenv)"` to `~/.zshrc` (or `~/.bashrc`) and reload with `source ~/.zshrc`.
+- **Pillow (only needed for JPEG/WebP; PNG has zero dependencies)**:
+  - Run on demand via `uv` (`uv run --with pillow python3 .agents/skills/crop-image/scripts/crop.py ...`) — install `uv` with `brew install uv` (or `curl -LsSf https://astral.sh/uv/install.sh | sh` and add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` / `~/.bashrc`).
+  - Or install into a project virtualenv: `python3 -m pip install pillow`.
+- **`sips`**: Built into macOS only; on Linux/Windows, use `crop.py --box` / `--inspect` instead.
+
 ## Workflows
 
 Choose the matching workflow based on your objective:

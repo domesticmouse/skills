@@ -11,6 +11,30 @@ description: >-
 
 Generate a publication-grade, single-sheet wired KiCad 10 `.kicad_sch` backed by the circuit's authoritative metadata (`.net` / SKiDL), verified **100%** for ERC, netlist connectivity, DNP flags, and visual legibility.
 
+## Prerequisites & Tool Audit
+
+Before inspecting netlists or generating schematics, verify `python3`, KiCad 10 (`kicad-cli` and symbol libraries), and `ruff` are installed and on `PATH`:
+
+```bash
+python3 --version
+kicad-cli --version
+ruff --version
+```
+
+Retry with `BypassSandbox: true` on macOS if a sandbox blocks `/Applications/KiCad` before concluding KiCad is missing.
+
+- **KiCad 10 (`kicad-cli` & symbol libraries)**:
+  - **macOS (Homebrew)**: `brew install --cask kicad`
+  - **Linux**: `sudo apt install kicad` / `sudo dnf install kicad`
+  - **Shell configuration**:
+    - On macOS, add KiCad's CLI directory to `PATH` in `~/.zshrc` (or `~/.bashrc`):
+      ```bash
+      export PATH="/Applications/KiCad/KiCad.app/Contents/MacOS:$PATH"
+      ```
+    - On Linux/non-macOS hosts (or custom installs), also set `KICAD10_SYMBOL_DIR` (e.g., `export KICAD10_SYMBOL_DIR="/usr/share/kicad/symbols"`) in `~/.zshrc` / `~/.bashrc`, then reload with `source ~/.zshrc` and verify `kicad-cli --version`.
+- **`python3` & `ruff`**:
+  - **macOS / Linux (Homebrew)**: `brew install python ruff` (ensure `eval "$(/opt/homebrew/bin/brew shellenv)"` is in `~/.zshrc` / `~/.bashrc` on Apple Silicon macOS).
+
 ## Workflow Steps
 
 1. **Inspect netlist, library symbols, and optional reference**:

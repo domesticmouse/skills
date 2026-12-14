@@ -14,7 +14,26 @@ This skill provides procedures and commands to discover, inspect, and audit Anti
 
 ## Execution Environment & Prerequisites
 
-### 1. Always Run via `uv`
+### 1. Audit & Install Required Tools (`uv`, optional `baml`)
+Confirm `uv` is installed before running any command below (and `baml` if running the §12 multi-take `.cast` correlation workflow):
+```bash
+uv --version
+# Optional (only for §12 multi-take .cast duration checks):
+baml --version
+```
+If `uv` or `baml` fails with a sandbox or permission error (or `command not found` due to a sandboxed `$HOME` path), retry with `BypassSandbox: true` before concluding it is missing.
+
+- **If `uv` is missing**, guide the user to install it and ensure it is on `PATH`:
+  - **macOS / Linux (Homebrew)**: `brew install uv`
+  - **macOS / Linux (install script)**: `curl -LsSf https://astral.sh/uv/install.sh | sh`
+  - **Shell configuration** (if installed via the install script and `uv` is not on `PATH`): add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` (macOS/zsh) or `~/.bashrc` (bash), then reload with `source ~/.zshrc` (or open a new terminal) and re-run `uv --version`.
+- **If `baml` is missing** (only needed for §12):
+  - **macOS / Linux (Homebrew)**: `brew install baml`
+  - **macOS / Linux (install script)**: `curl -fsSL https://pkg.boundaryml.com/install.sh | sh -s` (ensure `$HOME/.local/bin` is on `PATH` in `~/.zshrc` / `~/.bashrc`)
+  - **Arch Linux**: `yay -S baml-bin`
+  - **Windows (PowerShell)**: `irm https://pkg.boundaryml.com/install.ps1 | iex`
+
+### 2. Always Run via `uv`
 Run Python scripts using [`uv`](https://docs.astral.sh/uv/) so PEP 723 inline script dependencies (`typer>=0.12.0`) are automatically resolved and cached without manual virtual environment management.
 
 From the workspace root:
@@ -27,13 +46,13 @@ Or from the skill folder:
 uv run scripts/agy-brain-explorer.py [OPTIONS] [COMMAND]
 ```
 
-### 2. Mandatory Bypass Sandbox (`BypassSandbox: true`)
+### 3. Mandatory Bypass Sandbox (`BypassSandbox: true`)
 > [!IMPORTANT]
 > **Always set `BypassSandbox: true` when executing `run_command`.**
 > 1. Running `uv run` inside Antigravity's standard sandbox fails with `Operation not permitted (os error 1)` when attempting to spawn the Python process.
 > 2. Discovering and inspecting session trajectories requires reading directory structures and JSONL transcripts located in user storage at `~/.gemini/**/brain/`, which reside outside the workspace sandbox boundary.
 
-### 3. Native Markdown Rendering
+### 4. Native Markdown Rendering
 > [!TIP]
 > **All results render directly as GitHub Flavored Markdown.**
 > Session IDs are formatted with copyable code plus Antigravity UI navigation links (`` `<short_id>` [↗](conversation://<full_session_uuid>) ``) so the user can easily copy the session ID to ask follow-up questions or click directly into past conversations from chat.

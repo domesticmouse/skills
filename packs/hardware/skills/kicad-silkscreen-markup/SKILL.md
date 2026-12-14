@@ -21,6 +21,27 @@ Use this workflow to turn raw footprint placements into clean, DFM-compliant top
 
 Helper module and inspection CLI: [silk_annotator.py](./scripts/silk_annotator.py).
 
+## Prerequisites & Tool Audit
+
+Before running silkscreen annotation, GUI diffing, or 3D ruler previews, audit that `python3`, KiCad 10 (`kicad-cli` & `pcbnew`), `git`, and Pillow (for `render_silk_preview.py`) are installed and on `PATH`:
+
+```bash
+python3 --version
+kicad-cli --version
+git --version
+# Required for render_silk_preview.py (Pillow in .venv or via uv):
+.venv/bin/python -c "import PIL" 2>/dev/null || uv --version
+```
+
+Retry with `BypassSandbox: true` on macOS if a sandbox blocks `/Applications/KiCad` before concluding KiCad is missing.
+
+- **KiCad 10 (`kicad-cli` & bundled `pcbnew`)**:
+  - **macOS (Homebrew)**: `brew install --cask kicad`
+  - **Linux**: `sudo apt install kicad` / `sudo dnf install kicad`
+  - **Shell configuration (macOS)**: Add `export PATH="/Applications/KiCad/KiCad.app/Contents/MacOS:$PATH"` to `~/.zshrc` (or `~/.bashrc`), reload with `source ~/.zshrc`, and verify `kicad-cli --version`.
+- **`python3`, `uv`, & `Pillow`**:
+  - **macOS / Linux (Homebrew)**: `brew install python uv` (or `curl -LsSf https://astral.sh/uv/install.sh | sh` with `export PATH="$HOME/.local/bin:$PATH"` in `~/.zshrc` / `~/.bashrc`), then install Pillow in `.venv` (`uv pip install pillow`) or run `render_silk_preview.py` via `uv run --with pillow python3 ...`.
+
 ## Core Principles
 
 1. **Measure True KiCad Stroke Text Bounding Boxes**:

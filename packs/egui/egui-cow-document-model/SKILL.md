@@ -11,6 +11,18 @@ description: >-
 
 This skill covers how application state is stored, mutated, undone, and persisted across `L0` (containers/chunks), `L1` (`doc`), `L2` (`ops`), and `L3` (`format`) so that an `egui` UI can render and mutate large documents with zero-copy undo/redo.
 
+## Prerequisites & Tool Audit
+
+Before running Cargo test and Clippy validation steps, confirm Rust, Cargo, and Clippy are installed and on `PATH`:
+
+```sh
+cargo --version
+cargo clippy --version
+```
+
+- **If missing**, install Rust via `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh` (or `brew install rustup && rustup-init` on macOS) and add Clippy with `rustup component add clippy`.
+- **Shell configuration**: Add `export PATH="$HOME/.cargo/bin:$PATH"` (or `source "$HOME/.cargo/env"`) to `~/.zshrc` (macOS/zsh) or `~/.bashrc` (bash), reload with `source ~/.zshrc`, and re-run `cargo --version`.
+
 ## Core Rules
 
 1. **Pure Serializable Domain Model (`L1`):**

@@ -10,6 +10,28 @@ Procedural runbook for inventorying an app's screens (from source views or expor
 
 Works alongside `/crop-image` (inspecting dimensions and bounding boxes) and `/slidev-deck` (copying verified assets into `slides/public/images/`).
 
+## Prerequisites & Tool Audit
+
+Before running any workflow, verify macOS Xcode / `simctl` and `python3` are installed and ready:
+
+```bash
+xcode-select -p
+xcrun simctl list devices booted
+python3 --version
+```
+
+- **Xcode & `xcrun simctl`** (macOS only):
+  - Install **Xcode** from the Mac App Store (Command Line Tools alone do not include the iOS Simulator runtime).
+  - If `xcrun simctl` fails because `xcode-select` points to Command Line Tools instead of Xcode, guide the user to switch the active developer directory:
+    ```bash
+    sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
+    sudo xcodebuild -runFirstLaunch
+    ```
+  - If `xcrun simctl list devices booted` shows no booted simulator, guide the user to open Simulator (`open -a Simulator`) or boot a device (`xcrun simctl boot "<Device Name>"`).
+- **Python 3.9+ (`python3`)** (for `crop.py --inspect` verification):
+  - **macOS (Homebrew)**: `brew install python`
+  - **Shell configuration**: Ensure Homebrew is initialized in `~/.zshrc` (`eval "$(/opt/homebrew/bin/brew shellenv)"`) and reload with `source ~/.zshrc`.
+
 ## Workflows
 
 Choose the matching workflow based on your objective:

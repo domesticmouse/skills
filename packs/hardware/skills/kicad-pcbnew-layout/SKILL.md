@@ -13,6 +13,32 @@ description: >-
 
 Use this workflow when turning a KiCad `.net` netlist into a fully placed, routed, copper-poured, and DRC-clean `.kicad_pcb` via Python (`pcbnew`).
 
+## Prerequisites & Tool Audit
+
+Before generating or verifying a PCB, audit that `python3`, KiCad 10 (`kicad-cli` and `pcbnew`), and `ruff` are installed and on `PATH` (plus `baml` if verifying a paired `.kicad_sch`):
+
+```bash
+python3 --version
+kicad-cli --version
+ruff --version
+# Optional (only when verifying a paired .kicad_sch via skidl's verify_schematic):
+baml --version
+```
+
+Retry with `BypassSandbox: true` on macOS if a sandbox blocks `/Applications/KiCad` or `~/.baml` before concluding a tool is missing.
+
+- **KiCad 10 (`kicad-cli` & bundled `pcbnew`)**:
+  - **macOS (Homebrew)**: `brew install --cask kicad`
+  - **Linux**: `sudo apt install kicad` / `sudo dnf install kicad`
+  - **Shell configuration (macOS)**: KiCad installs `kicad-cli` inside its app bundle rather than on default `PATH`. Guide the user to add:
+    ```bash
+    export PATH="/Applications/KiCad/KiCad.app/Contents/MacOS:$PATH"
+    ```
+    to `~/.zshrc` (or `~/.bashrc`), reload with `source ~/.zshrc`, and verify `kicad-cli --version`.
+- **`python3` & `ruff`**:
+  - **macOS / Linux (Homebrew)**: `brew install python ruff` (ensure `eval "$(/opt/homebrew/bin/brew shellenv)"` is in `~/.zshrc` / `~/.bashrc` on Apple Silicon macOS).
+- **Optional `baml`**: `brew install baml` (or `curl -fsSL https://pkg.boundaryml.com/install.sh | sh -s` with `$HOME/.local/bin` on `PATH`).
+
 ## Workflow Steps
 
 1. **Self-bootstrap to KiCad's Python runtime**:

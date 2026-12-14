@@ -28,6 +28,7 @@ The helper script [`scripts/rename_tab/baml_src/rename_tab.baml`](./scripts/rena
    - **macOS / Linux (install script)**: `curl -fsSL https://pkg.boundaryml.com/install.sh | sh -s`
    - **Arch Linux**: `yay -S baml-bin`
    - **Windows (PowerShell)**: `irm https://pkg.boundaryml.com/install.ps1 | iex`
+   - **Shell configuration**: If installed via the shell script and `baml` is still not found on `PATH`, add `export PATH="$HOME/.local/bin:$PATH"` (or the install path printed by the installer) to `~/.zshrc` (macOS/zsh) or `~/.bashrc` (bash), then reload with `source ~/.zshrc` (or open a new terminal) and re-run `baml --version`.
 3. **Sandbox & first-run note**: The first `baml` invocation downloads the toolchain into `~/.baml/` (requiring network access), and every run reads `~/.baml/state.toml`. If a sandboxed terminal blocks `~/.baml` or `localhost` (`failed to connect`, `HTTP 403`, or `Port ... not allowed for HTTP`), re-run the same command with `BypassSandbox: true`.
 
 ## Steps

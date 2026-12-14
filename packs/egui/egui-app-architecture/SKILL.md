@@ -11,6 +11,25 @@ description: >-
 
 This skill guides you through setting up and maintaining a pure-Rust, engine-first desktop (`eframe`/`egui`), CLI, and WebAssembly application with strict architectural boundaries.
 
+## Prerequisites & Tool Audit
+
+Before running Cargo, Clippy, or Wasm verification gates, confirm the Rust toolchain, `clippy`, and `wasm32-unknown-unknown` target are installed and on `PATH`:
+
+```sh
+cargo --version
+rustc --version
+cargo clippy --version
+rustup target list --installed | grep wasm32-unknown-unknown
+```
+
+- **Rust & Cargo (`rustup`)**: If missing, guide the user to install via `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh` (or `brew install rustup && rustup-init` on macOS).
+- **Shell configuration**: Ensure Cargo's bin directory is on `PATH` by adding `export PATH="$HOME/.cargo/bin:$PATH"` (or `source "$HOME/.cargo/env"`) to `~/.zshrc` (macOS/zsh) or `~/.bashrc` (bash), then run `source ~/.zshrc` and re-verify `cargo --version`.
+- **Components & targets**:
+  ```sh
+  rustup component add clippy
+  rustup target add wasm32-unknown-unknown
+  ```
+
 ## Architectural Principles
 
 1. **Strict Acyclic Layering (`L0`–`L7`):** Every workspace crate is assigned a layer in `xtask/src/layers.rs`. A crate at layer $N$ may only depend on crates in layers $< N$ (plus explicit intra-layer chains).

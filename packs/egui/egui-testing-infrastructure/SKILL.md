@@ -20,6 +20,32 @@ Related skills:
 - [egui-command-engine](../egui-command-engine/SKILL.md) — Authoring `CommandSpec`s validated by `panic_hunt` and parity checks.
 - [egui-cow-document-model](../egui-cow-document-model/SKILL.md) — Copy-on-write chunks, snapshot undo/redo history, and exhaustive format conversion.
 
+## Prerequisites & Tool Audit
+
+Before running the verification tiers below, audit that the required Rust toolchain components and Cargo subcommands are installed and on `PATH`:
+
+```sh
+cargo --version
+cargo clippy --version
+rustup target list --installed | grep wasm32-unknown-unknown
+# Optional / tier-specific subcommands (check when running those tiers):
+cargo nextest --version
+cargo mutants --version
+cargo fuzz --version
+```
+
+- **Rust & Cargo (`rustup`)**: Install via `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh` (or `brew install rustup && rustup-init` on macOS).
+- **Shell configuration**: Ensure Cargo's bin directory is on `PATH` by adding `export PATH="$HOME/.cargo/bin:$PATH"` (or `source "$HOME/.cargo/env"`) to `~/.zshrc` (macOS/zsh) or `~/.bashrc` (bash), then run `source ~/.zshrc` and re-verify `cargo --version`.
+- **Components & targets**:
+  ```sh
+  rustup component add clippy
+  rustup target add wasm32-unknown-unknown
+  ```
+- **Cargo test/mutation/fuzz extensions**:
+  - `cargo-nextest`: `brew install cargo-nextest` (macOS/Linux) or `cargo install --locked cargo-nextest`
+  - `cargo-mutants`: `brew install cargo-mutants` (macOS/Linux) or `cargo install --locked cargo-mutants`
+  - `cargo-fuzz`: `cargo install cargo-fuzz` (requires nightly toolchain: `rustup toolchain install nightly`)
+
 ---
 
 ## 1. The 7 Verification Tiers

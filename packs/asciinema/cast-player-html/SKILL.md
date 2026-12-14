@@ -16,6 +16,25 @@ description: >-
 
 Standalone HTML test-drive harnesses wrap `asciinema-player@3.9.0` inside a 16:9 Slidev `cast-full` stage with two-pass adaptive segment speed compilation (`>= 2x`, `<= 30s` per segment), interactive chapter stepper pills, a live speed HUD, and stage hotkeys (`p`, `[`, `]`).
 
+## Prerequisites & Tool Audit
+
+Before editing casts, running `pyte` screen verification, or syntax-checking player scripts, verify the required tools are installed and on `PATH`:
+
+```bash
+python3 --version
+# Required for `uv run --with pyte` screen verification (--verify-strip / --render):
+uv --version
+# Required for JS syntax verification (`node --check`) and optional Slidev sync:
+node --version
+npm --version
+```
+
+Guide the user to install any missing tool and update their shell configuration if needed:
+
+- **`python3` (3.9+)**: `brew install python` (macOS) or `sudo apt install python3` (Debian/Ubuntu).
+- **`uv`**: `brew install uv` (macOS/Linux) or `curl -LsSf https://astral.sh/uv/install.sh | sh`. If installed via the script and not on `PATH`, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` (or `~/.bashrc`), then run `source ~/.zshrc`.
+- **`node` & `npm`**: `brew install node` (macOS/Linux) or `fnm`/`nvm`. On Apple Silicon macOS, ensure `eval "$(/opt/homebrew/bin/brew shellenv)"` is in `~/.zshrc` (or `~/.bashrc`) and reload with `source ~/.zshrc`.
+
 ## File Mapping & Single Source of Truth
 
 Each HTML player embeds a gzipped, base64-encoded copy (`const EMBEDDED_CAST_GZ_B64 = "..."`) of its backing `.cast` file (e.g. in `recordings/final/<name>.cast`) so `file://` URLs load in any browser without CORS errors.

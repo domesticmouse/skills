@@ -18,7 +18,32 @@ Pairs with companion skills:
 
 Consult [Design System Reference](./references/design-system.md) for palette hex codes, verified font ratios, brutalist symmetry conventions, and fabrication clearance limits.
 
-**Platform & Prerequisites:** Requires `vectorcraft-cli` (check `~/.cargo/bin/vectorcraft-cli` if not on `PATH`; pass `VECTORCRAFT_NO_PREFS=1` for isolated batch runs), macOS fonts (`DIN Condensed`, `DIN Alternate`, `Menlo`), KiCad 10 (`/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli` if not on `PATH`), and sibling `eurorack-panel` scripts (with Pillow + NumPy for `audit_panel_svgs.py`).
+## Prerequisites & Tool Audit
+
+Before starting Phase 1, audit that `vectorcraft-cli`, `python3`, `uv` (or `.venv` with Pillow + NumPy), `kicad-cli` (KiCad 10), and `zip` are installed and reachable on `PATH`:
+
+```bash
+vectorcraft-cli --version
+python3 --version
+uv --version
+kicad-cli --version
+command -v zip
+```
+
+Retry with `BypassSandbox: true` if a sandbox blocks `$HOME` or `/Applications` before concluding a tool is missing.
+
+- **`vectorcraft-cli`**: Install VectorCraft via [getartcraft.com/apps/vectorcraft](https://getartcraft.com/apps/vectorcraft) (pass `VECTORCRAFT_NO_PREFS=1` for isolated batch runs). If `vectorcraft-cli` is installed outside default `PATH` (e.g., `~/.cargo/bin/vectorcraft-cli` or the ArtCraft install directory), add that directory to `~/.zshrc` (or `~/.bashrc`) — e.g. `export PATH="$HOME/.cargo/bin:$PATH"` — and reload with `source ~/.zshrc`.
+- **KiCad 10 (`kicad-cli` & `pcbnew`)**:
+  - **macOS (Homebrew)**: `brew install --cask kicad`
+  - **Linux**: `sudo apt install kicad` / `sudo dnf install kicad`
+  - **Shell configuration (macOS)**: KiCad installs `kicad-cli` inside its app bundle rather than on default `PATH`. Guide the user to add:
+    ```bash
+    export PATH="/Applications/KiCad/KiCad.app/Contents/MacOS:$PATH"
+    ```
+    to `~/.zshrc` (or `~/.bashrc`), run `source ~/.zshrc`, and verify `kicad-cli --version`.
+- **`python3` & `uv` (for `audit_panel_svgs.py` Pillow + NumPy)**:
+  - **macOS / Linux (Homebrew)**: `brew install python uv` (or `curl -LsSf https://astral.sh/uv/install.sh | sh` and add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` / `~/.bashrc`).
+- **Fonts & companion scripts**: Requires macOS fonts (`DIN Condensed`, `DIN Alternate`, `Menlo`) and sibling `eurorack-panel` scripts.
 
 ---
 

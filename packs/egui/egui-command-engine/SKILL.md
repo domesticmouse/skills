@@ -12,6 +12,18 @@ description: >-
 
 In an engine-first `egui` architecture, **everything is a command**. Menu items, toolbar actions, keyboard shortcuts, interactive canvas/viewport gestures, panel controls, and external automation all flow through a unified command architecture in `crates/engine` and `crates/ui-egui`.
 
+## Prerequisites & Tool Audit
+
+Before building or running the verification suite, confirm Rust, Cargo, and Clippy are installed and on `PATH`:
+
+```sh
+cargo --version
+cargo clippy --version
+```
+
+- **If missing**, install Rust via `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh` (or `brew install rustup && rustup-init` on macOS) and add Clippy with `rustup component add clippy`.
+- **Shell configuration**: Add `export PATH="$HOME/.cargo/bin:$PATH"` (or `source "$HOME/.cargo/env"`) to `~/.zshrc` (macOS/zsh) or `~/.bashrc` (bash), reload with `source ~/.zshrc`, and re-run `cargo --version`.
+
 ## Three-Tier Command Taxonomy
 
 1. **Engine Commands (`CommandSpec` in `crates/engine/src/commands.rs` + `<domain>_cmds.rs`):**

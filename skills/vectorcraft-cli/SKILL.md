@@ -16,16 +16,40 @@ compatibility: Requires the vectorcraft-cli binary (built from storytold/vectorc
 
 `vectorcraft-cli` provides headless batch execution, format conversion, document inspection, benchmarking, and a stdio MCP server for VectorCraft.
 
+## Prerequisites & Tool Audit
+
+Before running any workflow, verify `vectorcraft-cli` (and optional `jq` for filtering JSON command catalogs) is installed and reachable on `PATH`:
+
+```sh
+vectorcraft-cli --version
+# Optional (for filtering `vectorcraft-cli commands` JSON output):
+jq --version
+```
+
+If `vectorcraft-cli --version` fails with `command not found`, check whether it is installed outside the shell's default `PATH` (for example in `$CARGO_HOME/bin/vectorcraft-cli`, typically `~/.cargo/bin/vectorcraft-cli`, or inside the ArtCraft / VectorCraft installation directory; retry with `BypassSandbox: true` if a sandbox blocks `$HOME` or `/Applications`).
+
+- **If `vectorcraft-cli` is missing**, guide the user to install VectorCraft via the official ArtCraft installer:
+  - **Official installer (recommended)**: Download and install VectorCraft from [getartcraft.com/apps/vectorcraft](https://getartcraft.com/apps/vectorcraft).
+  - **Build standalone binary from source** (alternative from a local clone of [`storytold/vectorcraft`](https://github.com/storytold/vectorcraft); requires Rust/Cargo via `brew install rustup && rustup-init` or `https://rustup.rs`):
+    ```sh
+    cargo install --path apps/vectorcraft-cli --locked
+    vectorcraft-cli --version
+    ```
+- **Shell configuration (`PATH`)**: If `vectorcraft-cli` is installed but not found on `PATH`, guide the user to add its bin directory to their shell profile (`~/.zshrc` on macOS/zsh or `~/.bashrc` on bash) and reload:
+  ```sh
+  # Example when installed in Cargo's bin directory:
+  export PATH="$HOME/.cargo/bin:$PATH"
+  # (Or add the directory containing the installed `vectorcraft-cli` binary.)
+  ```
+  Then run `source ~/.zshrc` (or open a new terminal) and confirm `vectorcraft-cli --version`.
+- **If `jq` is missing** (optional, for §1 JSON filtering):
+  - **macOS / Linux (Homebrew)**: `brew install jq`
+
 ## Invoking `vectorcraft-cli`
 
-- **Installed binary (default outside a VectorCraft checkout):** Verify `vectorcraft-cli --version` is on `PATH` (check `$CARGO_HOME/bin/vectorcraft-cli`, typically `~/.cargo/bin/vectorcraft-cli`, if Cargo's bin directory isn't on a non-interactive shell's `PATH`):
+- **Installed binary (default outside a VectorCraft checkout):**
   ```sh
-  vectorcraft-cli --version
-  ```
-- **Install standalone binary** (to `$CARGO_HOME/bin`, survives `cargo clean`) from a local clone of [`storytold/vectorcraft`](https://github.com/storytold/vectorcraft):
-  ```sh
-  cargo install --path apps/vectorcraft-cli --locked
-  vectorcraft-cli --version
+  vectorcraft-cli <subcommand> ...
   ```
 - **From a VectorCraft workspace checkout:**
   ```sh

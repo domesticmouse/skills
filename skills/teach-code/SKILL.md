@@ -94,21 +94,33 @@ Follow the exact schema in [LESSON-FORMAT.md](./references/LESSON-FORMAT.md). Al
 
 ### Runnable Per-Lesson Companion Apps (`apps/<NNNN-lesson-slug>/`)
 
-#### Prerequisites (BAML CLI for `sync_listing`)
+#### Prerequisites & Tool Audit (`uv`, `python3`, `baml`, optional `gh`)
 
-The listing synchronizer ([`sync_listing.baml`](./scripts/sync_listing/baml_src/sync_listing.baml)) requires the BAML CLI (`baml`, tested with `baml-cli 0.27.0`).
+Before running `build.py`, `sync_listing`, or GitHub Pages commands, audit that the required tools are installed and on `PATH`:
 
-1. **Confirm `baml` is installed** before running `sync_listing`:
-   ```bash
-   baml --version
-   ```
-   If `baml --version` fails with a sandbox or `~/.baml` permission error (or `command not found` due to a sandboxed `$HOME` path), retry with `BypassSandbox: true` before concluding `baml` is missing.
-2. **If `baml` is missing**, guide the user to install it per the [BAML Quickstart](https://boundaryml.com/quickstart) using the command for their OS, then re-run `baml --version`:
-   - **macOS / Linux (Homebrew)**: `brew install baml`
-   - **macOS / Linux (install script)**: `curl -fsSL https://pkg.boundaryml.com/install.sh | sh -s`
-   - **Arch Linux**: `yay -S baml-bin`
-   - **Windows (PowerShell)**: `irm https://pkg.boundaryml.com/install.ps1 | iex`
-3. **Sandbox & first-run note**: The first `baml` invocation downloads the toolchain into `~/.baml/` (requiring network access), and every run reads `~/.baml/state.toml`. Run `baml` with `BypassSandbox: true` if `~/.baml` is sandbox-restricted.
+```bash
+uv --version
+python3 --version
+baml --version
+# Optional (only for GitHub Pages setup via `gh api`):
+gh --version
+```
+
+If `baml --version` or `uv --version` fails with a sandbox or `$HOME` permission error (or `command not found` due to a sandboxed `$HOME` path), retry with `BypassSandbox: true` before concluding the tool is missing.
+
+- **`uv` (Python environment & package manager)**:
+  - **macOS / Linux (Homebrew)**: `brew install uv`
+  - **macOS / Linux (install script)**: `curl -LsSf https://astral.sh/uv/install.sh | sh`
+  - **Shell configuration**: If installed via the script and not on `PATH`, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` (or `~/.bashrc`), reload with `source ~/.zshrc`, and re-run `uv --version`.
+- **BAML CLI (`baml`, tested with `baml-cli 0.27.0`)** (required by [`sync_listing.baml`](./scripts/sync_listing/baml_src/sync_listing.baml)):
+  - **macOS / Linux (Homebrew)**: `brew install baml`
+  - **macOS / Linux (install script)**: `curl -fsSL https://pkg.boundaryml.com/install.sh | sh -s` (ensure `$HOME/.local/bin` is on `PATH` in `~/.zshrc` / `~/.bashrc`)
+  - **Arch Linux**: `yay -S baml-bin`
+  - **Windows (PowerShell)**: `irm https://pkg.boundaryml.com/install.ps1 | iex`
+  - **Sandbox & first-run note**: The first `baml` invocation downloads the toolchain into `~/.baml/` (requiring network access), and every run reads `~/.baml/state.toml`. Run `baml` with `BypassSandbox: true` if `~/.baml` is sandbox-restricted.
+- **GitHub CLI (`gh`)** (only needed for enabling/monitoring GitHub Pages in CI):
+  - **macOS / Linux (Homebrew)**: `brew install gh`, then authenticate with `gh auth login`.
+- **Target-language toolchain**: Also audit the language/framework toolchain being taught (e.g., `cargo --version`, `node --version`, `python3 --version`) during the bootstrap lesson and guide installation + `PATH` setup if missing.
 
 #### Companion App Workflow
 

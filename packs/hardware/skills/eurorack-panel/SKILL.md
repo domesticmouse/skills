@@ -21,6 +21,33 @@ description: >-
 
 This skill automates mechanical alignment, KiCad `.kicad_pcb` generation, SVG dimension specification export, DRC verification, and Gerber/Drill packaging for **Doepfer A-100 3U Eurorack Front Panels** mated to a main circuit PCB.
 
+## Prerequisites & Tool Audit
+
+Before running panel generation, SVG audits, or KiCad DRC/renders, verify the required tools are installed and on `PATH`:
+
+```bash
+python3 --version
+kicad-cli --version
+ruff --version
+# Required when running audit_panel_svgs.py (Pillow + NumPy):
+uv --version
+```
+
+Retry with `BypassSandbox: true` on macOS if a sandbox blocks `/Applications/KiCad` before concluding KiCad is missing.
+
+- **KiCad 10 (`kicad-cli` & bundled `pcbnew`)**:
+  - **macOS (Homebrew)**: `brew install --cask kicad`
+  - **Linux**: `sudo apt install kicad` / `sudo dnf install kicad`
+  - **Shell configuration (macOS)**: KiCad installs `kicad-cli` inside its app bundle rather than on default `PATH`. Guide the user to add:
+    ```bash
+    export PATH="/Applications/KiCad/KiCad.app/Contents/MacOS:$PATH"
+    ```
+    to `~/.zshrc` (or `~/.bashrc`), reload with `source ~/.zshrc`, and verify `kicad-cli --version`.
+- **`python3`, `uv`, and `ruff`**:
+  - **macOS / Linux (Homebrew)**: `brew install python uv ruff`
+  - **Shell configuration**: On Apple Silicon macOS, ensure `eval "$(/opt/homebrew/bin/brew shellenv)"` is in `~/.zshrc` (or `~/.bashrc`); if `uv` or `ruff` was installed via curl scripts, add `export PATH="$HOME/.local/bin:$PATH"`.
+- **Optional `vectorcraft-cli`** (for custom faceplate SVGs): Install via [getartcraft.com/apps/vectorcraft](https://getartcraft.com/apps/vectorcraft).
+
 ## 1. Critical Mechanical Alignment Rules
 
 1. **Footprint Origin vs. Bushing/Shaft Center & Toggle Drills**:
