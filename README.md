@@ -77,6 +77,19 @@ npx skills add domesticmouse/skills/packs/asciinema
 - **[`asciinema`](packs/asciinema/asciinema/SKILL.md):** Record, replay, convert, sanitize, trim, and chapter-mark `.cast` terminal recordings (`v2` and `v3`), and author repeatable recording runbooks.
 - **[`cast-player-html`](packs/asciinema/cast-player-html/SKILL.md):** Build standalone 16:9 HTML `asciinema-player` pages with inline `.cast` recordings, adaptive playback speeds, chapter controls, and presentation hotkeys.
 
+### [`packs/craft-libs`](packs/craft-libs) — Native macOS Apps with `storytold/craft-libs`
+
+Four skills for scaffolding, building, and automating native macOS Rust desktop apps on [`storytold/craft-libs`](https://github.com/storytold/craft-libs). *Requires macOS, Xcode Command Line Tools, and Rust >= 1.95.*
+
+```bash
+npx skills add domesticmouse/skills/packs/craft-libs
+```
+
+- **[`craft-libs-app`](packs/craft-libs/craft-libs-app/SKILL.md):** Configure `[patch.crates-io]` workspace pins, wire `ShellApp`/`AppShell` and `SplitArea`/`DockGroup` docking, prevent multi-pass widget ID clashes, integrate `craft-layers`, and live-reload files via `craft-platform` `FileWatch`.
+- **[`craft-libs-automation`](packs/craft-libs/craft-libs-automation/SKILL.md):** Host `craft-automation`'s authenticated loopback `ControlChannel` in a `ShellApp` and drive it from a dual-mode live/headless companion CLI or `craft-mcp-server`.
+- **[`craft-libs-canvas`](packs/craft-libs/craft-libs-canvas/SKILL.md):** Build interactive 2D canvases with `craft-ui-canvas` (`Canvas`, `CanvasView`, `space.paint_picture`) and overlay draggable `craft-review` `CommentPins`.
+- **[`craft-libs-data-ui`](packs/craft-libs/craft-libs-data-ui/SKILL.md):** Build spreadsheets with `craft-table` (`CellGrid`, inline edits, `ErrorTag` quick-fixes), sortable columnar tables with `craft_ui::table::Table`, and searchable catalog browsers with `craft-browse` (`MediaBin`).
+
 ### [`packs/egui`](packs/egui) — Rust & `egui` Application Architecture
 
 Five skills for architecting, running, and testing multi-crate Rust + `egui`/`eframe`/`wgpu` apps across desktop, headless CLI/MCP, and WebAssembly.
