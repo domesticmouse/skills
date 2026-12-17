@@ -104,15 +104,15 @@ npx skills add domesticmouse/skills/packs/egui
 - **[`egui-cow-document-model`](packs/egui/egui-cow-document-model/SKILL.md):** Design serializable domain models with copy-on-write storage, zero-copy undo/redo snapshots, and content-addressed persistence.
 - **[`egui-testing-infrastructure`](packs/egui/egui-testing-infrastructure/SKILL.md):** Set up multi-tier verification covering mutation testing, headless UI tests, GPU test locking, real-file corpus checks, command fuzzing, and performance budgets.
 
-### [`packs/gpui`](packs/gpui) — Rust `gpui-kit` Desktop Applications
+### [`packs/gpui`](packs/gpui) — Rust `gpui-kit` Desktop & WebAssembly Applications
 
-Patterns and component workflows for building native Rust desktop apps with `gpui-kit` and GPUI.
+Patterns and component workflows for building native desktop and WebAssembly apps with `gpui-kit` and GPUI.
 
 ```bash
 npx skills add domesticmouse/skills/packs/gpui
 ```
 
-- **[`gpui-kit`](packs/gpui/gpui-kit/SKILL.md):** Build desktop apps with `gpui-kit 1.0.0` (`gpui =0.3.0`), covering facade bootstrap and theming, borrow/focus/undo patterns, workbench widgets (`DockArea`, `DataTable`, `Tree`, `Command`, `v_form`, `h_resizable`, `TabBar`), `EditorState` with in-process Rust LSP traits, custom 2D pan/zoom canvases, and zero-Tokio local `AF_UNIX` IPC.
+- **[`gpui-kit`](packs/gpui/gpui-kit/SKILL.md):** Build desktop and WebAssembly (browser) apps with `gpui-kit 1.0.0` (`gpui =0.3.0`), covering facade bootstrap and theming, borrow/focus/undo patterns, workbench widgets (`DockArea`, `DataTable`, `Tree`, `Command`, `v_form`, `h_resizable`, `TabBar`), `EditorState` with in-process Rust LSP traits, custom 2D pan/zoom canvases, zero-Tokio local `AF_UNIX` IPC, and `gpui_platform_web` WASM/WebGPU builds.
 
 ### [`packs/hardware`](packs/hardware) — Hardware Development (`domesticmouse-hardware`)
 

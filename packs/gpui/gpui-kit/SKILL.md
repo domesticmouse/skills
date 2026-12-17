@@ -1,16 +1,17 @@
 ---
 name: gpui-kit
 description: >-
-  Build desktop apps and prototypes with gpui-kit 1.0.0 (GPUI =0.3.0): facade
-  setup, theming, Lucide icons, borrow/focus/undo patterns, DockArea/DataTable/Tree/Command/v_form
+  Build desktop and WebAssembly (browser) apps and prototypes with gpui-kit 1.0.0 (GPUI =0.3.0):
+  facade setup, theming, Lucide icons, borrow/focus/undo patterns, DockArea/DataTable/Tree/Command/v_form
   widgets, EditorState + in-process Rust LSP traits, custom pan/zoom vector canvases,
-  and zero-Tokio local AF_UNIX IPC. Use when writing, debugging, or designing
-  gpui-kit UIs, code/DSL editors, panels, custom GPUI elements/canvases, or GPUI IPC bridges.
+  zero-Tokio local AF_UNIX IPC, and gpui_platform_web WASM/WebGPU deployment. Use when writing,
+  debugging, or designing gpui-kit desktop or browser WASM UIs, code/DSL editors, panels,
+  custom GPUI elements/canvases, or GPUI IPC bridges.
 ---
 
 # GPUI Kit 1.0.0 Reference
 
-Verified patterns and sharp edges from `gpui-kit 1.0.0` (pinning `gpui = "=0.3.0"` on macOS).
+Verified patterns and sharp edges from `gpui-kit 1.0.0` (pinning `gpui = "=0.3.0"` on macOS and `wasm32-unknown-unknown` via `gpui_platform_web`).
 
 ## 1. Crate Facade, Window Bootstrap & Build Profile
 
@@ -73,3 +74,4 @@ Verified patterns and sharp edges from `gpui-kit 1.0.0` (pinning `gpui = "=0.3.0
 - **Code/DSL editor & in-process Rust LSP** (`Editor`/`EditorState`, custom `InputHighlighter`, `CompletionProvider`, `HoverProvider`, `InlayHintProvider`, `DiagnosticSet` squiggles, bidirectional sync, and `Input && mode == editor` unified `Cmd+Z`): read [references/editor-and-lsp.md](references/editor-and-lsp.md).
 - **Custom 2D pan/zoom canvases & RTS HUD overlays** (`canvas` vs custom `Element`, camera projection, `paint_quad` vs `PathBuilder`, `ShapedLine`, occlusion-aware `Hitbox`, `UndoHistory` drag-grouping): read [references/custom-canvas.md](references/custom-canvas.md).
 - **Zero-Tokio local `AF_UNIX` IPC** (`async-net` + `File::try_lock` + `async_channel` + `oneshot` bridged to GPUI's GCD main thread via a `Global`): read [references/local-ipc.md](references/local-ipc.md).
+- **WebAssembly / Browser (`gpui_platform_web` + WebGPU)** (single-threaded WASM features, `web_init`/`single_threaded_web`, mandatory font bundling, `Assets::new(origin)` vs `icon_assets!`, HiDPI, and release bundle sizes): read [references/wasm-web.md](references/wasm-web.md).
