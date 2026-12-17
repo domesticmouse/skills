@@ -112,7 +112,7 @@ Patterns and component workflows for building native Rust desktop apps with `gpu
 npx skills add domesticmouse/skills/packs/gpui
 ```
 
-- **[`gpui-kit`](packs/gpui/gpui-kit/SKILL.md):** Bootstrap windows and notifications, build headless-testable views, manage text inputs and live Markdown checklists, and wire split panes, tab bars, and keyboard actions.
+- **[`gpui-kit`](packs/gpui/gpui-kit/SKILL.md):** Build desktop apps with `gpui-kit 1.0.0` (`gpui =0.3.0`), covering facade bootstrap and theming, borrow/focus/undo patterns, workbench widgets (`DockArea`, `DataTable`, `Tree`, `Command`, `v_form`, `h_resizable`, `TabBar`), `EditorState` with in-process Rust LSP traits, custom 2D pan/zoom canvases, and zero-Tokio local `AF_UNIX` IPC.
 
 ### [`packs/hardware`](packs/hardware) — Hardware Development (`domesticmouse-hardware`)
 
