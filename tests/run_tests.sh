@@ -10,6 +10,7 @@ echo "==> Running ruff (py39 target on py39-compatible scripts)"
 ruff check --target-version py39 \
   packs/hardware/skills/describe-schematic-pdf/scripts/render_schematic_tiles.py \
   packs/hardware/skills/eurorack-brutalist-panel/scripts/vc_panel_lib.py \
+  packs/hardware/skills/eurorack-panel/scripts/generate_eurorack_panel.py \
   packs/hardware/skills/eurorack-panel/scripts/import_panel_svgs.py \
   packs/hardware/skills/extract-pdf-schematic/scripts/extract_schematic.py \
   packs/hardware/skills/kicad-pcbnew-layout/scripts/pcbnew_layout_template.py \
@@ -18,8 +19,11 @@ ruff check --target-version py39 \
   packs/hardware/skills/kicad-silkscreen-markup/scripts/silk_annotator.py \
   packs/hardware/skills/kicad-silkscreen-markup/scripts/silk_layout.py
 
-echo "==> Running ruff check & format --check on hardware scripts and tests"
+echo "==> Running ruff check & format --check on skill scripts and tests"
 ruff check \
+  skills/agy-brain-explorer/scripts \
+  skills/crop-image/scripts \
+  packs/asciinema/asciinema/scripts \
   packs/hardware/skills/describe-schematic-pdf/scripts \
   packs/hardware/skills/eurorack-brutalist-panel/scripts \
   packs/hardware/skills/eurorack-panel/scripts \
@@ -29,9 +33,13 @@ ruff check \
   packs/hardware/skills/kicad-silkscreen-markup/scripts \
   tests
 ruff format --check \
+  skills/agy-brain-explorer/scripts/agy-brain-explorer.py \
+  skills/crop-image/scripts/crop.py \
+  packs/asciinema/asciinema/scripts/mark-cast.py \
   packs/hardware/skills/describe-schematic-pdf/scripts/render_schematic_tiles.py \
   packs/hardware/skills/eurorack-brutalist-panel/scripts/vc_panel_lib.py \
   packs/hardware/skills/eurorack-panel/scripts/audit_panel_svgs.py \
+  packs/hardware/skills/eurorack-panel/scripts/generate_eurorack_panel.py \
   packs/hardware/skills/eurorack-panel/scripts/import_panel_svgs.py \
   packs/hardware/skills/extract-pdf-schematic/scripts/extract_schematic.py \
   packs/hardware/skills/kicad-pcbnew-layout/scripts/pcbnew_layout_template.py \

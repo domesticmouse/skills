@@ -87,15 +87,17 @@ python3 generate_pcb.py
 kicad-cli pcb drc --severity-all --refill-zones --format json --output /tmp/drc.json Board.kicad_pcb
 
 # 3. Silkscreen tether-drift, keepout, and collision inspection
-python3 .agents/skills/kicad-silkscreen-markup/scripts/silk_annotator.py --inspect Board.kicad_pcb
+#    (resolve sibling skill dirs from <plugin-dir>/skills/<name> or .agents/skills/<name>)
+python3 <kicad-silkscreen-markup-dir>/scripts/silk_annotator.py --inspect Board.kicad_pcb
 
 # 4. Eurorack mechanical check (if applicable)
-python3 .agents/skills/eurorack-panel/scripts/generate_eurorack_panel.py --main-pcb Board.kicad_pcb --inspect
+python3 <eurorack-panel-dir>/scripts/generate_eurorack_panel.py --main-pcb Board.kicad_pcb --inspect
 
-# 5. Optional full KiCad PCB static/DFM analysis (external aklofas/kicad-happy skill;
+# 5. Optional full KiCad PCB static/DFM analysis (external aklofas/kicad-happy skill/plugin;
+#    resolve <kicad-skill-dir> from .agents/skills/kicad or ~/.gemini/config/plugins/kicad-happy/skills/kicad;
 #    use .venv Python >= 3.10 since kicad_core/sexp.py fails under KiCad Python 3.9)
-if [ -f .agents/skills/kicad/scripts/analyze_pcb.py ]; then
-  .venv/bin/python .agents/skills/kicad/scripts/analyze_pcb.py Board.kicad_pcb --full --output /tmp/pcb_analysis.json
+if [ -f "<kicad-skill-dir>/scripts/analyze_pcb.py" ]; then
+  .venv/bin/python "<kicad-skill-dir>/scripts/analyze_pcb.py" Board.kicad_pcb --full --output /tmp/pcb_analysis.json
 fi
 
 # 6. Verify DNP / fiducial exclusion in exported SMT placement CSV (substitute --side front if top-populated)
@@ -109,7 +111,7 @@ kicad-cli pcb render --side bottom -o analysis/bottom.png --width 1200 --height 
 ```
 
 Confirm:
-- DRC (`--severity-all`) reports `0` violations/warnings, `0` unconnected items, and `0` schematic parity issues (if a `.kicad_sch` accompanies `Board.kicad_pcb`, verify it with `baml run --project-dir .agents/skills/skidl/scripts/verify_schematic` for `kicad-cli sch export netlist` parity and post-netlist `PWR_FLAG` ERC checks first).
+- DRC (`--severity-all`) reports `0` violations/warnings, `0` unconnected items, and `0` schematic parity issues (if a `.kicad_sch` accompanies `Board.kicad_pcb`, verify it with `baml run --project-dir <skidl-skill-dir>/scripts/verify_schematic` for `kicad-cli sch export netlist` parity and post-netlist `PWR_FLAG` ERC checks first).
 - `silk_annotator.py --inspect` exits `0` with `RESULT: PASS` (`0` tether drift, `0` split pairs, `0` overlaps, `0` keepout hits, `0` QR via/track hits).
 - (When optional `aklofas/kicad-happy` is installed) PCB analyzer reports `routing_complete: true`, `unrouted_net_count: 0`, `0` errors, and `0` `VP-001` via-in-pad warnings.
 - Exported CPL CSV contains `0` `DNP` / `TP*` / `FID*` rows.

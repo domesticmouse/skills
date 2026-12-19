@@ -15,15 +15,16 @@ Battle-tested patterns and gotchas for consuming `storytold/craft-libs` from an 
 
 ## Prerequisites & Tool Audit
 
-Before scaffolding or compiling a `craft-libs` workspace, confirm Rust (`>= 1.95`), Cargo, and macOS Xcode Command Line Tools are installed and on `PATH`:
+Before scaffolding or compiling a `craft-libs` workspace, confirm Rust (`>= 1.95`), Cargo, Clippy, and macOS Xcode Command Line Tools are installed and on `PATH`:
 
 ```sh
 rustc --version
 cargo --version
+cargo clippy --version
 xcode-select -p
 ```
 
-- **Rust & Cargo (`rustup`)**: Requires **Rust >= 1.95** (Edition 2024, Cargo resolver 3). If missing or older, install or update via `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh` (or `rustup update stable`).
+- **Rust, Cargo & Clippy (`rustup`)**: Requires **Rust >= 1.95** (Edition 2024, Cargo resolver 3). If missing or older, install or update via `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh` (or `rustup update stable`) and add Clippy with `rustup component add clippy`.
 - **Shell configuration**: Add `export PATH="$HOME/.cargo/bin:$PATH"` (or `source "$HOME/.cargo/env"`) to `~/.zshrc` (macOS/zsh) or `~/.bashrc` (bash), reload with `source ~/.zshrc`, and re-verify `rustc --version`.
 - **macOS Command Line Tools**: If `xcode-select -p` fails, install via `xcode-select --install`.
 
@@ -61,7 +62,7 @@ skrifa = { git = "https://github.com/storytold/craft-libs.git", rev = "<CRAFT_RE
 
 - **macOS dependencies**: Xcode Command Line Tools only (Metal + AppKit via safe-wrapped `objc2`). No Homebrew libraries needed.
 - **Verify lockfile**: `craft::egui_fork::check_lockfile(lock_toml)` verifies that every `egui`/`winit` crate resolved to the fork.
-- **Offline builds**: Run `cargo fetch` once (requires network), then `cargo check --workspace --offline` / `cargo build --offline` for fast local iteration (~2s incremental).
+- **Offline builds**: Run `git ls-remote` / `cargo fetch` once (requires network; use `BypassSandbox: true` in sandboxed agent terminals if network access is blocked), then `cargo check --workspace --offline` / `cargo build --offline` for fast local iteration (~2s incremental).
 
 ## 2. `ShellApp` & `AppShell` Entry Point
 

@@ -641,7 +641,7 @@ function cli_usage() -> string {
         Verify BOM-to-netlist parity, pin completeness, and README links for circuit Markdown specs.
 
         Usage:
-          baml run --project-dir .agents/skills/describe-schematic-pdf/scripts/verify_circuit_md -- [OPTIONS] <FILES...>
+          baml run --project-dir <skill-dir>/scripts/verify_circuit_md -- [OPTIONS] <FILES...>
 
         Options:
           --readme PATH   Optional README.md to verify local .pdf/.md links

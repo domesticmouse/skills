@@ -13,15 +13,18 @@ Patterns and non-obvious rendering/lifecycle rules for `craft-ui-canvas` and `cr
 
 ## Prerequisites & Tool Audit
 
-Before compiling or testing a `craft-libs` workspace, confirm Rust (`>= 1.95`) and Cargo are installed and on `PATH`:
+Before compiling or testing a `craft-libs` workspace, confirm Rust (`>= 1.95`), Cargo, Clippy, and macOS Xcode Command Line Tools are installed and on `PATH`:
 
 ```sh
 rustc --version
 cargo --version
+cargo clippy --version
+xcode-select -p
 ```
 
-- **Rust & Cargo (`rustup`)**: Requires **Rust >= 1.95** (Edition 2024, Cargo resolver 3). If missing or older, install or update via `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh` (or `rustup update stable`).
+- **Rust, Cargo & Clippy (`rustup`)**: Requires **Rust >= 1.95** (Edition 2024, Cargo resolver 3). If missing or older, install or update via `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh` (or `rustup update stable`) and add Clippy with `rustup component add clippy`.
 - **Shell configuration**: Add `export PATH="$HOME/.cargo/bin:$PATH"` (or `source "$HOME/.cargo/env"`) to `~/.zshrc` (macOS/zsh) or `~/.bashrc` (bash), reload with `source ~/.zshrc`, and re-verify `rustc --version`.
+- **macOS Command Line Tools**: If `xcode-select -p` fails, install via `xcode-select --install`.
 - **Workspace setup**: See [`craft-libs-app`](../craft-libs-app/SKILL.md) for the required `[patch.crates-io]` `egui`/`winit` fork pins.
 
 ## 1. Wiring `Canvas` & Reading `CanvasSpace`

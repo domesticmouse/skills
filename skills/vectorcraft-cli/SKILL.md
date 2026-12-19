@@ -9,7 +9,7 @@ description: >-
   running or configuring the MCP stdio server (`mcp`, including
   `--automation-read-root` and `--automation-write-root`), or measuring render
   timings and performance budgets (`bench` and `perf`).
-compatibility: Requires the vectorcraft-cli binary (built from storytold/vectorcraft via Rust/Cargo)
+compatibility: Requires the vectorcraft-cli binary (via the official ArtCraft installer or built from storytold/vectorcraft via Rust/Cargo)
 ---
 
 # VectorCraft CLI (`vectorcraft-cli`)

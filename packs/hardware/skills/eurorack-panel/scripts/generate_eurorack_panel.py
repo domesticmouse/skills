@@ -7,11 +7,11 @@ and Gerber/Drill exports.
 
 Usage:
   # 1. Inspect panel-mounted components & coordinates from a main PCB:
-  python3 .agents/skills/eurorack-panel/scripts/generate_eurorack_panel.py \
+  python3 <skill-dir>/scripts/generate_eurorack_panel.py \
       --main-pcb BufferedMult.kicad_pcb --inspect
 
   # 2. Generate a standard front panel PCB, run DRC, and export Gerbers:
-  python3 .agents/skills/eurorack-panel/scripts/generate_eurorack_panel.py \
+  python3 <skill-dir>/scripts/generate_eurorack_panel.py \
       --main-pcb BufferedMult.kicad_pcb \
       --output BufferedMult_Panel.kicad_pcb \
       --title "BUF MULT" \
@@ -21,7 +21,7 @@ Usage:
       --drc
 
   # 3. Generate a blank-front panel + Markdown/JSON SVG specification:
-  python3 .agents/skills/eurorack-panel/scripts/generate_eurorack_panel.py \
+  python3 <skill-dir>/scripts/generate_eurorack_panel.py \
       --main-pcb envelope_follower.kicad_pcb \
       --output envelope_follower_panel.kicad_pcb \
       --blank-front \

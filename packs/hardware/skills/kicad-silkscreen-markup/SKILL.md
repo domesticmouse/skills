@@ -85,23 +85,23 @@ Retry with `BypassSandbox: true` on macOS if a sandbox blocks `/Applications/KiC
 
 ## Iterative `silk_layout.json` Tuning & KiCad GUI Sync
 
-When polishing individual labels without regenerating copper/zones or synchronizing manual KiCad PCB Editor silkscreen **content and positioning** edits, use [silk_layout.py](./scripts/silk_layout.py) and [render_silk_preview.py](./scripts/render_silk_preview.py) (see [silk_layout_workflow.md](./references/silk_layout_workflow.md) for the full GUI sync runbook, JSON schema, and `B.SilkS` mirrored axis guide):
+When polishing individual labels without regenerating copper/zones or synchronizing manual KiCad PCB Editor silkscreen **content and positioning** edits, use [silk_layout.py](./scripts/silk_layout.py) and [render_silk_preview.py](./scripts/render_silk_preview.py) (where `<skill-dir>` is the directory containing this `SKILL.md`, e.g., `.agents/skills/kicad-silkscreen-markup` or `<plugin-dir>/skills/kicad-silkscreen-markup`; see [silk_layout_workflow.md](./references/silk_layout_workflow.md) for the full GUI sync runbook, JSON schema, and `B.SilkS` mirrored axis guide):
 
 ```bash
 # 1. Inspect KiCad GUI silkscreen content & position changes vs. git HEAD
-python3 .agents/skills/kicad-silkscreen-markup/scripts/silk_layout.py --pcb Board.kicad_pcb --diff-git
+python3 <skill-dir>/scripts/silk_layout.py --pcb Board.kicad_pcb --diff-git
 
 # 2. Extract current silkscreen into silk_layout.json BEFORE --apply or rerunning *_pcb.py
-python3 .agents/skills/kicad-silkscreen-markup/scripts/silk_layout.py --pcb Board.kicad_pcb --extract --layout silk_layout.json
+python3 <skill-dir>/scripts/silk_layout.py --pcb Board.kicad_pcb --extract --layout silk_layout.json
 
 # 3. Inspect a component's labels and <= 5 mm neighbors, clean up hand-dragged alignment
 #    or UNLABELED hidden-carrier footprints in silk_layout.json, then restamp (~1 s)
-python3 .agents/skills/kicad-silkscreen-markup/scripts/silk_layout.py --pcb Board.kicad_pcb --show U1 C1
-python3 .agents/skills/kicad-silkscreen-markup/scripts/silk_layout.py --pcb Board.kicad_pcb --apply --layout silk_layout.json
+python3 <skill-dir>/scripts/silk_layout.py --pcb Board.kicad_pcb --show U1 C1
+python3 <skill-dir>/scripts/silk_layout.py --pcb Board.kicad_pcb --apply --layout silk_layout.json
 
 # 4. Sync content/position updates upstream (apply_silk_layout_file() or procedural builder in *_pcb.py,
 #    SKiDL part.fields["Silkscreen"] if component label text changed, and Gerbers/default-preset renders)
-.venv/bin/python .agents/skills/kicad-silkscreen-markup/scripts/render_silk_preview.py --pcb Board.kicad_pcb --ref U1
+.venv/bin/python <skill-dir>/scripts/render_silk_preview.py --pcb Board.kicad_pcb --ref U1
 ```
 
 If a KiCad lock file (`~Board.kicad_pcb.lck`) is present after `--apply`, remind the user to run **File → Revert** in KiCad PCB Editor so unsaved GUI state does not overwrite disk edits, and avoid `--preset follow_pcb_editor` in verification renders (which honors hidden GUI layers saved in `*.kicad_prl`).
@@ -110,15 +110,16 @@ If a KiCad lock file (`~Board.kicad_pcb.lck`) is present after `--apply`, remind
 
 ```bash
 # Inspect silkscreen labeling, PCB_SHAPE graphics, QR copper/via keepouts, collisions, tether drift, and split pairs
-python3 .agents/skills/kicad-silkscreen-markup/scripts/silk_annotator.py --inspect Board.kicad_pcb
+python3 <skill-dir>/scripts/silk_annotator.py --inspect Board.kicad_pcb
 
 # Confirm zero silk_overlap / silk_over_copper warnings and errors in KiCad DRC
 kicad-cli pcb drc --severity-all --format json --output /tmp/drc.json Board.kicad_pcb
 
 # Optional: confirm fab_notes_completeness and zero assembly/silkscreen findings
-# (requires external aklofas/kicad-happy skill and .venv Python >= 3.10)
-if [ -f .agents/skills/kicad/scripts/analyze_pcb.py ]; then
-  .venv/bin/python .agents/skills/kicad/scripts/analyze_pcb.py Board.kicad_pcb --full --output /tmp/pcb_analysis.json
+# (requires external aklofas/kicad-happy skill/plugin and .venv Python >= 3.10;
+#  resolve <kicad-skill-dir> from .agents/skills/kicad or ~/.gemini/config/plugins/kicad-happy/skills/kicad)
+if [ -f "<kicad-skill-dir>/scripts/analyze_pcb.py" ]; then
+  .venv/bin/python "<kicad-skill-dir>/scripts/analyze_pcb.py" Board.kicad_pcb --full --output /tmp/pcb_analysis.json
 fi
 ```
 

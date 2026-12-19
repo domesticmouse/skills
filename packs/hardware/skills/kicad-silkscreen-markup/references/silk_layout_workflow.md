@@ -37,12 +37,12 @@ Use [silk_layout.py](../scripts/silk_layout.py) and [render_silk_preview.py](../
 
 1. **Extract an initial snapshot** (if `silk_layout.json` does not exist yet):
    ```bash
-   python3 .agents/skills/kicad-silkscreen-markup/scripts/silk_layout.py \
+   python3 <skill-dir>/scripts/silk_layout.py \
      --pcb Board.kicad_pcb --extract --layout silk_layout.json
    ```
 2. **Inspect the target neighborhood** (positions + `<= 5.0 mm` obstacles):
    ```bash
-   python3 .agents/skills/kicad-silkscreen-markup/scripts/silk_layout.py \
+   python3 <skill-dir>/scripts/silk_layout.py \
      --pcb Board.kicad_pcb --show U1 C1
    ```
 3. **Edit only the target entry in `silk_layout.json`**:
@@ -51,12 +51,12 @@ Use [silk_layout.py](../scripts/silk_layout.py) and [render_silk_preview.py](../
    - Stay within `3.5 mm` SMD / `6.0 mm` THT tether bounds and `<= 1.2 mm` `<REF>`/`<VAL>` pair split, clear of mask-expanded pads, `.Fab` bodies, silk shapes, and QR copper keepouts.
 4. **Restamp in place (~1 s)** (preserves copper, tracks, vias, zones, and existing `B.Fab` notes unless `--restamp-fab-notes` is passed; exits non-zero if `inspect_board_silk` fails):
    ```bash
-   python3 .agents/skills/kicad-silkscreen-markup/scripts/silk_layout.py \
+   python3 <skill-dir>/scripts/silk_layout.py \
      --pcb Board.kicad_pcb --apply --layout silk_layout.json
    ```
 5. **Render and inspect a zoomed mm-ruler preview** (save into workspace-local `analysis/` or conversation artifacts, never `/tmp/` when viewing images; note that ruler alignment derives from the rendered board alpha bbox, so 3D bodies overhanging `Edge.Cuts` can slightly offset ruler ticks):
    ```bash
-   .venv/bin/python .agents/skills/kicad-silkscreen-markup/scripts/render_silk_preview.py \
+   .venv/bin/python <skill-dir>/scripts/render_silk_preview.py \
      --pcb Board.kicad_pcb --silk-layout silk_layout.json --ref U1 \
      --output analysis/silk_preview_U1.png
    ```
@@ -71,11 +71,11 @@ Use [silk_layout.py](../scripts/silk_layout.py) and [render_silk_preview.py](../
 
 ```bash
 # Read-only item-level diff of renamed, added, removed, and moved texts vs. git HEAD
-python3 .agents/skills/kicad-silkscreen-markup/scripts/silk_layout.py \
+python3 <skill-dir>/scripts/silk_layout.py \
   --pcb Board.kicad_pcb --diff-git
 
 # Extract current GUI silkscreen state into silk_layout.json
-python3 .agents/skills/kicad-silkscreen-markup/scripts/silk_layout.py \
+python3 <skill-dir>/scripts/silk_layout.py \
   --pcb Board.kicad_pcb --extract --layout silk_layout.json
 ```
 
@@ -105,7 +105,7 @@ python3 .agents/skills/kicad-silkscreen-markup/scripts/silk_layout.py \
 
 ```bash
 # Restamp cleaned layout onto PCB in place and verify RESULT: PASS
-python3 .agents/skills/kicad-silkscreen-markup/scripts/silk_layout.py \
+python3 <skill-dir>/scripts/silk_layout.py \
   --pcb Board.kicad_pcb --apply --layout silk_layout.json
 
 # Verify zero DRC errors/warnings and rebuild production Gerbers

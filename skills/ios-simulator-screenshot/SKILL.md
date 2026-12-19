@@ -1,7 +1,7 @@
 ---
 name: ios-simulator-screenshot
 description: Plan, walk through, capture, and verify iOS Simulator screen captures using xcrun simctl io booted screenshot with absolute paths. Use when the user asks where to store mobile app screenshots, which screens to capture for an iOS or Flutter app run, wants a step-by-step simctl screenshot walkthrough, or asks to verify captured simulator screenshots.
-compatibility: macOS with Xcode / Command Line Tools (xcrun simctl) and Python 3.9+ (integrates with /crop-image and /slidev-deck)
+compatibility: macOS with full Xcode (xcrun simctl / iOS Simulator runtime) and Python 3.9+ (integrates with /crop-image and /slidev-deck)
 ---
 
 # iOS Simulator Screenshot
@@ -19,6 +19,8 @@ xcode-select -p
 xcrun simctl list devices booted
 python3 --version
 ```
+
+If `xcrun simctl` fails with a CoreSimulator IPC or sandbox permission error inside a sandboxed terminal, retry with `BypassSandbox: true` before concluding Simulator is unavailable.
 
 - **Xcode & `xcrun simctl`** (macOS only):
   - Install **Xcode** from the Mac App Store (Command Line Tools alone do not include the iOS Simulator runtime).
@@ -89,9 +91,9 @@ When the user confirms they have run the capture commands:
 2. **Inspect Visual Content**:
    - Call `read_file` on each captured `.png` file to visually confirm that the expected UI state (tabs, modal sheets, sample data, and any notable UI quirks worth highlighting in slides) was captured.
 3. **Verify Framebuffer Dimensions & Margins (`/crop-image`)**:
-   - Run `crop.py --inspect` on a sample capture:
+   - Run `crop.py --inspect` on a sample capture (where `<crop-image-skill-dir>` is the installed `crop-image` skill directory, e.g. `.agents/skills/crop-image`):
      ```bash
-     python3 .agents/skills/crop-image/scripts/crop.py "/abs/path/to/repo/artifacts/screenshots/<project_name>/01-home-list.png" --inspect
+     python3 <crop-image-skill-dir>/scripts/crop.py "/abs/path/to/repo/artifacts/screenshots/<project_name>/01-home-list.png" --inspect
      ```
    - `xcrun simctl io booted screenshot` captures the exact iOS device framebuffer (`0px` outer transparent margin), unlike macOS window captures (`Cmd+Shift+4`).
 4. *Completion Criterion*: Every expected PNG is non-empty, visually verified via `read_file`, and confirmed to have clean framebuffer dimensions via `crop.py --inspect`.

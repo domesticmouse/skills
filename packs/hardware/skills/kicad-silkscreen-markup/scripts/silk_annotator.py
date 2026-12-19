@@ -828,11 +828,7 @@ def place_header_pin_labels(
                     placed_map[(side, pnum)] = placed
         else:
             off = 0.40 if offset_mm is None else offset_mm
-            ty = (
-                (y_bottom + off + tw * 0.5)
-                if off >= 0.0
-                else (y_top + off - tw * 0.5)
-            )
+            ty = (y_bottom + off + tw * 0.5) if off >= 0.0 else (y_top + off - tw * 0.5)
             for side in target_sides:
                 placed = place_board_label(
                     grid,

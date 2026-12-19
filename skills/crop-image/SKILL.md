@@ -27,7 +27,7 @@ command -v sips
   - **Linux**: `sudo apt install python3` (Debian/Ubuntu) or `sudo dnf install python3` (Fedora)
   - **Shell configuration**: If Homebrew Python is installed on Apple Silicon and not on `PATH`, add `eval "$(/opt/homebrew/bin/brew shellenv)"` to `~/.zshrc` (or `~/.bashrc`) and reload with `source ~/.zshrc`.
 - **Pillow (only needed for JPEG/WebP; PNG has zero dependencies)**:
-  - Run on demand via `uv` (`uv run --with pillow python3 .agents/skills/crop-image/scripts/crop.py ...`) — install `uv` with `brew install uv` (or `curl -LsSf https://astral.sh/uv/install.sh | sh` and add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` / `~/.bashrc`).
+  - Run on demand via `uv` (`uv run --with pillow python3 <skill-dir>/scripts/crop.py ...`, where `<skill-dir>` is the directory containing this `SKILL.md`) — install `uv` with `brew install uv` (or `curl -LsSf https://astral.sh/uv/install.sh | sh` and add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` / `~/.bashrc`).
   - Or install into a project virtualenv: `python3 -m pip install pillow`.
 - **`sips`**: Built into macOS only; on Linux/Windows, use `crop.py --box` / `--inspect` instead.
 
@@ -49,7 +49,7 @@ Before modifying an image, inspect its current dimensions, color channels, and w
 
 1. Run the inspection command using [crop.py](./scripts/crop.py):
    ```bash
-   python3 .agents/skills/crop-image/scripts/crop.py <path/to/image> --inspect
+   python3 <skill-dir>/scripts/crop.py <path/to/image> --inspect
    ```
 2. Review the diagnostic output:
    - **Dimensions**: Overall pixel width and height.
@@ -67,10 +67,10 @@ Remove excess transparent padding around a subject, optionally preserving a smal
 1. Run autocrop with desired padding (default is 0 for tight crop):
    ```bash
    # In-place overwrite with 12px padding around subject:
-   python3 .agents/skills/crop-image/scripts/crop.py <path/to/image.png> --autocrop --padding 12 --in-place
+   python3 <skill-dir>/scripts/crop.py <path/to/image.png> --autocrop --padding 12 --in-place
    
    # Or output to a new file:
-   python3 .agents/skills/crop-image/scripts/crop.py <input.png> -o <output.png> --autocrop --padding 12
+   python3 <skill-dir>/scripts/crop.py <input.png> -o <output.png> --autocrop --padding 12
    ```
 2. For semi-transparent edge artifacts, increase `--alpha-thresh` (e.g. `--alpha-thresh 10`).
 3. *Completion Criterion*: Target image exists on disk with reduced dimensions tightly bounding the subject.
@@ -84,10 +84,10 @@ Trim uniform solid background colors (e.g. white borders `255,255,255` or dark b
 1. Specify the RGB color to trim and tolerance (0–255):
    ```bash
    # Trim pure white border with tolerance 5 and 10px margin:
-   python3 .agents/skills/crop-image/scripts/crop.py <path/to/image> -o <output> --autocrop --color 255,255,255 --tolerance 5 --padding 10
+   python3 <skill-dir>/scripts/crop.py <path/to/image> -o <output> --autocrop --color 255,255,255 --tolerance 5 --padding 10
    
    # Trim pure black border:
-   python3 .agents/skills/crop-image/scripts/crop.py <path/to/image> -o <output> --autocrop --color 0,0,0 --tolerance 5
+   python3 <skill-dir>/scripts/crop.py <path/to/image> -o <output> --autocrop --color 0,0,0 --tolerance 5
    ```
 2. *Completion Criterion*: Script reports `Success` with adjusted dimensions matching the bounded subject.
 
@@ -99,7 +99,7 @@ Extract a specific rectangle by pixel coordinates `left,top,right,bottom` (inclu
 
 1. Compute or select the target coordinates `left,top,right,bottom`:
    ```bash
-   python3 .agents/skills/crop-image/scripts/crop.py <path/to/image> -o <output> --box 100,50,900,650
+   python3 <skill-dir>/scripts/crop.py <path/to/image> -o <output> --box 100,50,900,650
    ```
 2. If working on macOS and only cropping from the center or fixed width/height:
    ```bash
@@ -116,7 +116,7 @@ Always verify the cropped image before declaring completion:
 1. Query file metadata with `sips` (macOS) or [crop.py](./scripts/crop.py) `--inspect`:
    ```bash
    sips -g pixelWidth -g pixelHeight <path/to/cropped-image>
-   python3 .agents/skills/crop-image/scripts/crop.py <path/to/cropped-image> --inspect
+   python3 <skill-dir>/scripts/crop.py <path/to/cropped-image> --inspect
    ```
 2. Confirm:
    - `pixelWidth` and `pixelHeight` match expected cropped dimensions.

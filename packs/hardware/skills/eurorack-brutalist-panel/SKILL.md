@@ -43,6 +43,7 @@ Retry with `BypassSandbox: true` if a sandbox blocks `$HOME` or `/Applications` 
     to `~/.zshrc` (or `~/.bashrc`), run `source ~/.zshrc`, and verify `kicad-cli --version`.
 - **`python3` & `uv` (for `audit_panel_svgs.py` Pillow + NumPy)**:
   - **macOS / Linux (Homebrew)**: `brew install python uv` (or `curl -LsSf https://astral.sh/uv/install.sh | sh` and add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` / `~/.bashrc`).
+- **`zip`** (Phase 4 Gerber archive): Pre-installed on macOS; on Linux install via `sudo apt install zip` / `sudo dnf install zip`.
 - **Fonts & companion scripts**: Requires macOS fonts (`DIN Condensed`, `DIN Alternate`, `Menlo`) and sibling `eurorack-panel` scripts.
 
 ---
@@ -58,12 +59,12 @@ Retry with `BypassSandbox: true` if a sandbox blocks `$HOME` or `/Applications` 
 
 ## Phase 2 — Author & Audit VectorCraft Artwork
 
-1. Author a project-local `panel_art/generate_panel_art.py` importing [`vc_panel_lib.py`](./scripts/vc_panel_lib.py) from `.agents/skills/eurorack-brutalist-panel/scripts`:
+1. Author a project-local `panel_art/generate_panel_art.py` importing [`vc_panel_lib.py`](./scripts/vc_panel_lib.py) from this skill's `scripts/` directory (`<skill-dir>/scripts`, e.g., `.agents/skills/eurorack-brutalist-panel/scripts` in a workspace install or `<plugin-dir>/skills/eurorack-brutalist-panel/scripts` in an Antigravity plugin install):
    ```python
    import sys
    from pathlib import Path
 
-   sys.path.insert(0, str(Path(".agents/skills/eurorack-brutalist-panel/scripts")))
+   sys.path.insert(0, str(Path("<skill-dir>/scripts")))
    import vc_panel_lib as vpl
    ```
    - Initialize the document and standard 5 layers (`00_Board_Mockup`, `01_F_Mask_Gold`, `02_F_SilkS_White`, `03_Registration_Frame`, `04_Hardware_Keepouts`) via `init_panel_document`.
@@ -75,9 +76,9 @@ Retry with `BypassSandbox: true` if a sandbox blocks `$HOME` or `/Applications` 
    VECTORCRAFT_NO_PREFS=1 vectorcraft-cli run --commands panel_art/build_steps.json > panel_art/_vc_run.log
    ```
    Confirm `0` warnings across all executed steps, then delete `panel_art/_vc_run.log`.
-3. Normalize SVGs to `1:1 mm` Plain SVGs and run the `40 px/mm` morphological clearance audit via `eurorack-panel`'s [`audit_panel_svgs.py`](../eurorack-panel/scripts/audit_panel_svgs.py) (use `.venv/bin/python` with Pillow/NumPy installed, or `uv run --with pillow --with numpy python3`):
+3. Normalize SVGs to `1:1 mm` Plain SVGs and run the `40 px/mm` morphological clearance audit via `eurorack-panel`'s [`audit_panel_svgs.py`](../eurorack-panel/scripts/audit_panel_svgs.py) (where `<eurorack-panel-dir>` is sibling `../eurorack-panel` or `.agents/skills/eurorack-panel`; use `.venv/bin/python` with Pillow/NumPy installed, or `uv run --with pillow --with numpy python3`):
    ```bash
-   .venv/bin/python .agents/skills/eurorack-panel/scripts/audit_panel_svgs.py \
+   .venv/bin/python <eurorack-panel-dir>/scripts/audit_panel_svgs.py \
      --spec-md panel_svg_spec.md \
      --normalize-silks panel_art/front_silkscreen.raw.svg panel_art/front_silkscreen.svg \
      --normalize-mask panel_art/front_soldermask.raw.svg panel_art/front_soldermask.svg \
@@ -91,7 +92,7 @@ Retry with `BypassSandbox: true` if a sandbox blocks `$HOME` or `/Applications` 
 
 1. Import both verified `1:1 mm` SVGs onto `F.SilkS` and `F.Mask`, apply the Matte Black + White + ENIG 2-layer stackup, and refill `GND` shield zones using `eurorack-panel`'s [`import_panel_svgs.py`](../eurorack-panel/scripts/import_panel_svgs.py) (which automatically re-execs into KiCad Python on macOS):
    ```bash
-   python3 .agents/skills/eurorack-panel/scripts/import_panel_svgs.py \
+   python3 <eurorack-panel-dir>/scripts/import_panel_svgs.py \
      --pcb <panel>.kicad_pcb \
      --silks-svg panel_art/front_silkscreen.svg \
      --mask-svg panel_art/front_soldermask.svg
@@ -122,10 +123,10 @@ Retry with `BypassSandbox: true` if a sandbox blocks `$HOME` or `/Applications` 
      --generate-map --map-format gerberx2 <panel>.kicad_pcb
    (cd manufacturing/panel_gerbers && zip -r ../<panel>_gerbers.zip .)
    ```
-2. Verify `complete: true`, `has_pth_drill: true`, `has_npth_drill: true`, and `0` findings when `kicad` analyzers are installed, plus inspect `-NPTH.drl` for routed oval slot toolpaths (`G00`/`M15`/`G01`/`M16`):
+2. Verify `complete: true`, `has_pth_drill: true`, `has_npth_drill: true`, and `0` findings when `kicad` analyzers are installed (resolve `<kicad-skill-dir>` from the installed `aklofas/kicad-happy` skill or plugin, e.g., `.agents/skills/kicad` or `~/.gemini/config/plugins/kicad-happy/skills/kicad`), plus inspect `-NPTH.drl` for routed oval slot toolpaths (`G00`/`M15`/`G01`/`M16`):
    ```bash
-   if [ -f .agents/skills/kicad/scripts/analyze_gerbers.py ]; then
-     .venv/bin/python .agents/skills/kicad/scripts/analyze_gerbers.py manufacturing/panel_gerbers/ --full
+   if [ -f "<kicad-skill-dir>/scripts/analyze_gerbers.py" ]; then
+     .venv/bin/python "<kicad-skill-dir>/scripts/analyze_gerbers.py" manufacturing/panel_gerbers/ --full
    fi
    ```
 3. Configure JLCPCB bare-panel order options as **`Matte Black`** solder mask, **`White`** silkscreen, **`ENIG-RoHS`** surface finish, `1.6 mm` FR-4, `PCB Assembly: OFF`, and **`Replace with 2D Barcode (QR Code)` on `B.SilkS` only** (explicit remark keeping `F.SilkS` free of order numbers).

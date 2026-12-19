@@ -15,7 +15,7 @@ git clone https://github.com/domesticmouse/skills.git
 agy plugin install ./skills/packs/hardware
 ```
 
-Enable, disable, or inspect it from the Antigravity UI (**Customizations**) or CLI (`agy plugin list`, `agy plugin enable|disable domesticmouse-hardware`). If you want `git pull` updates automatically, you can instead point `~/.gemini/config/plugins.json` at your local `packs` directory with `"include_only": ["hardware"]`.
+Enable, disable, or inspect it from the Antigravity UI (**Customizations**) or CLI (`agy plugin list`, `agy plugin enable|disable domesticmouse-hardware`). If you want `git pull` updates automatically, you can instead point `~/.gemini/config/plugins.json` at your local `packs` directory with `"include_only": ["hardware"]` (in that case Antigravity keys the plugin's enabled/disabled state on its directory name, `hardware`).
 
 ### Skills-Only (`skills.sh`)
 

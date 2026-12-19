@@ -14,6 +14,34 @@ description: >-
 
 The user has asked you to teach them a programming topic or build out interactive course materials. This is a stateful request — they intend to learn the topic over multiple sessions by building real, verified software.
 
+## Prerequisites & Tool Audit
+
+Before running `build.py`, `sync_listing`, or GitHub Pages commands, audit that the required tools are installed and on `PATH`:
+
+```bash
+uv --version
+python3 --version
+baml --version
+# Optional (only for GitHub Pages setup via `gh api`):
+gh --version
+```
+
+If `baml --version` or `uv --version` fails with a sandbox or `$HOME` permission error (or `command not found` due to a sandboxed `$HOME` path), retry with `BypassSandbox: true` before concluding the tool is missing.
+
+- **`uv` (Python environment & package manager)**:
+  - **macOS / Linux (Homebrew)**: `brew install uv`
+  - **macOS / Linux (install script)**: `curl -LsSf https://astral.sh/uv/install.sh | sh`
+  - **Shell configuration**: If installed via the script and not on `PATH`, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` (or `~/.bashrc`), reload with `source ~/.zshrc`, and re-run `uv --version`.
+- **BAML CLI (`baml`, tested with `baml-cli 0.27.0`)** (required by [`sync_listing.baml`](./scripts/sync_listing/baml_src/sync_listing.baml)):
+  - **macOS / Linux (Homebrew)**: `brew install baml`
+  - **macOS / Linux (install script)**: `curl -fsSL https://pkg.boundaryml.com/install.sh | sh -s` (ensure `$HOME/.local/bin` is on `PATH` in `~/.zshrc` / `~/.bashrc`)
+  - **Arch Linux**: `yay -S baml-bin`
+  - **Windows (PowerShell)**: `irm https://pkg.boundaryml.com/install.ps1 | iex`
+  - **Sandbox & first-run note**: The first `baml` invocation downloads the toolchain into `~/.baml/` (requiring network access), and every run reads `~/.baml/state.toml`. Run `baml` with `BypassSandbox: true` if `~/.baml` is sandbox-restricted.
+- **GitHub CLI (`gh`)** (only needed for enabling/monitoring GitHub Pages in CI):
+  - **macOS / Linux (Homebrew)**: `brew install gh`, then authenticate with `gh auth login`.
+- **Target-language toolchain**: Also audit the language/framework toolchain being taught (e.g., `cargo --version`, `node --version`, `python3 --version`) during the bootstrap lesson and guide installation + `PATH` setup if missing.
+
 ## Teaching Workspace (`.` or `./tutorial/`)
 
 By default, use the repository root (`.`) as the teaching workspace for dedicated course repositories, or `./tutorial/` when adding a course inside an existing project repository (so root project files remain untouched). All course paths below are relative to the chosen teaching workspace root, while `references/*-FORMAT.md` links resolve from this skill's directory:
@@ -93,36 +121,6 @@ Follow the exact schema in [LESSON-FORMAT.md](./references/LESSON-FORMAT.md). Al
 - **Heading Anchor Suffixes (`{#id}`) & TeX Math (`KaTeX`)**: Support `{#anchor-id}` at the end of Markdown headings in `build.py` (e.g., `re.sub(r"<h([1-6])>(.*?)\s*\{#([A-Za-z0-9_-]+)\}\s*</h\1>", r'<h\1 id="\3">\2</h\1>', html)` — always preserve the leading `h` before `\1` so malformed `<2 id="...">` tags never appear!). Support inline (`$...$`) and display (`$$...$$`) TeX math by protecting math spans (after fenced code blocks and inline `` `...` `` code spans) with placeholders before `md.render()` and restoring them afterward so `markdown-it-py` never turns subscripts (`$R_1 + R_2$`) into `<em>` tags or strips backslash escapes, then rendering them via **KaTeX** (`katex.min.css`, `katex.min.js`, and `contrib/auto-render.min.js` `renderMathInElement` in `assets/course.js`). Enforce in `build.py --check` that: (a) neither raw `{#...}` tokens nor malformed `<[1-6]` tags appear in rendered HTML, (b) no bare un-delimited TeX macros (`\approx`, `\pm`, `\Omega`, `\times`, `\le`, `\ge`, `\frac`, etc.) appear in prose outside `$...$`/`$$...$$` and `<pre>`/`<code>`, and (c) KaTeX assets are loaded whenever math delimiters are present.
 
 ### Runnable Per-Lesson Companion Apps (`apps/<NNNN-lesson-slug>/`)
-
-#### Prerequisites & Tool Audit (`uv`, `python3`, `baml`, optional `gh`)
-
-Before running `build.py`, `sync_listing`, or GitHub Pages commands, audit that the required tools are installed and on `PATH`:
-
-```bash
-uv --version
-python3 --version
-baml --version
-# Optional (only for GitHub Pages setup via `gh api`):
-gh --version
-```
-
-If `baml --version` or `uv --version` fails with a sandbox or `$HOME` permission error (or `command not found` due to a sandboxed `$HOME` path), retry with `BypassSandbox: true` before concluding the tool is missing.
-
-- **`uv` (Python environment & package manager)**:
-  - **macOS / Linux (Homebrew)**: `brew install uv`
-  - **macOS / Linux (install script)**: `curl -LsSf https://astral.sh/uv/install.sh | sh`
-  - **Shell configuration**: If installed via the script and not on `PATH`, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` (or `~/.bashrc`), reload with `source ~/.zshrc`, and re-run `uv --version`.
-- **BAML CLI (`baml`, tested with `baml-cli 0.27.0`)** (required by [`sync_listing.baml`](./scripts/sync_listing/baml_src/sync_listing.baml)):
-  - **macOS / Linux (Homebrew)**: `brew install baml`
-  - **macOS / Linux (install script)**: `curl -fsSL https://pkg.boundaryml.com/install.sh | sh -s` (ensure `$HOME/.local/bin` is on `PATH` in `~/.zshrc` / `~/.bashrc`)
-  - **Arch Linux**: `yay -S baml-bin`
-  - **Windows (PowerShell)**: `irm https://pkg.boundaryml.com/install.ps1 | iex`
-  - **Sandbox & first-run note**: The first `baml` invocation downloads the toolchain into `~/.baml/` (requiring network access), and every run reads `~/.baml/state.toml`. Run `baml` with `BypassSandbox: true` if `~/.baml` is sandbox-restricted.
-- **GitHub CLI (`gh`)** (only needed for enabling/monitoring GitHub Pages in CI):
-  - **macOS / Linux (Homebrew)**: `brew install gh`, then authenticate with `gh auth login`.
-- **Target-language toolchain**: Also audit the language/framework toolchain being taught (e.g., `cargo --version`, `node --version`, `python3 --version`) during the bootstrap lesson and guide installation + `PATH` setup if missing.
-
-#### Companion App Workflow
 
 Back every lesson with a real, runnable directory under `apps/<NNNN-lesson-slug>/` (matching the lesson filename stem):
 
