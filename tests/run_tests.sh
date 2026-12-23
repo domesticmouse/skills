@@ -9,6 +9,7 @@ KICAD_PYTHON="/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework
 echo "==> Running ruff (py39 target on py39-compatible scripts)"
 ruff check --target-version py39 \
   packs/hardware/skills/describe-schematic-pdf/scripts/render_schematic_tiles.py \
+  packs/hardware/skills/describe-schematic-pdf/scripts/verify_circuit_md.py \
   packs/hardware/skills/eurorack-brutalist-panel/scripts/vc_panel_lib.py \
   packs/hardware/skills/eurorack-panel/scripts/generate_eurorack_panel.py \
   packs/hardware/skills/eurorack-panel/scripts/import_panel_svgs.py \
@@ -17,12 +18,16 @@ ruff check --target-version py39 \
   packs/hardware/skills/kicad-schematic-layout/scripts/inspect_schematic_inputs.py \
   packs/hardware/skills/kicad-schematic-layout/scripts/sch_builder.py \
   packs/hardware/skills/kicad-silkscreen-markup/scripts/silk_annotator.py \
-  packs/hardware/skills/kicad-silkscreen-markup/scripts/silk_layout.py
+  packs/hardware/skills/kicad-silkscreen-markup/scripts/silk_layout.py \
+  packs/hardware/skills/skidl/scripts/jlcpcb_search.py \
+  packs/hardware/skills/skidl/scripts/verify_schematic.py
 
 echo "==> Running ruff check & format --check on skill scripts and tests"
 ruff check \
   skills/agy-brain-explorer/scripts \
   skills/crop-image/scripts \
+  skills/rename-tab/scripts \
+  skills/teach-code/scripts \
   packs/asciinema/asciinema/scripts \
   packs/hardware/skills/describe-schematic-pdf/scripts \
   packs/hardware/skills/eurorack-brutalist-panel/scripts \
@@ -31,12 +36,18 @@ ruff check \
   packs/hardware/skills/kicad-pcbnew-layout/scripts \
   packs/hardware/skills/kicad-schematic-layout/scripts \
   packs/hardware/skills/kicad-silkscreen-markup/scripts \
+  packs/hardware/skills/skidl/scripts \
   tests
 ruff format --check \
   skills/agy-brain-explorer/scripts/agy-brain-explorer.py \
   skills/crop-image/scripts/crop.py \
+  skills/rename-tab/scripts/rename_tab.py \
+  skills/teach-code/scripts/sync_listing.py \
   packs/asciinema/asciinema/scripts/mark-cast.py \
+  packs/asciinema/asciinema/scripts/sanitize-cast.py \
+  packs/asciinema/asciinema/scripts/trim-cast.py \
   packs/hardware/skills/describe-schematic-pdf/scripts/render_schematic_tiles.py \
+  packs/hardware/skills/describe-schematic-pdf/scripts/verify_circuit_md.py \
   packs/hardware/skills/eurorack-brutalist-panel/scripts/vc_panel_lib.py \
   packs/hardware/skills/eurorack-panel/scripts/audit_panel_svgs.py \
   packs/hardware/skills/eurorack-panel/scripts/generate_eurorack_panel.py \
@@ -48,6 +59,8 @@ ruff format --check \
   packs/hardware/skills/kicad-silkscreen-markup/scripts/render_silk_preview.py \
   packs/hardware/skills/kicad-silkscreen-markup/scripts/silk_annotator.py \
   packs/hardware/skills/kicad-silkscreen-markup/scripts/silk_layout.py \
+  packs/hardware/skills/skidl/scripts/jlcpcb_search.py \
+  packs/hardware/skills/skidl/scripts/verify_schematic.py \
   tests
 
 if [ -x "$KICAD_PYTHON" ]; then
@@ -63,24 +76,4 @@ if command -v uv >/dev/null 2>&1; then
 else
   echo "==> Running system Python unittest suite"
   python3 -m unittest discover -s tests -p "test_*.py" -v
-fi
-
-if command -v baml >/dev/null 2>&1; then
-  echo "==> Running BAML fmt --check, check, and test on skill BAML projects"
-  for baml_proj in \
-    skills/rename-tab/scripts/rename_tab \
-    skills/teach-code/scripts/sync_listing \
-    packs/asciinema/asciinema/scripts/sanitize_cast \
-    packs/asciinema/asciinema/scripts/trim_cast \
-    packs/hardware/skills/describe-schematic-pdf/scripts/verify_circuit_md \
-    packs/hardware/skills/skidl/scripts/jlcpcb_search \
-    packs/hardware/skills/skidl/scripts/verify_schematic
-  do
-    echo "--> Checking $baml_proj"
-    baml fmt --project-dir "$baml_proj" --check
-    baml check --project-dir "$baml_proj"
-    baml test --project-dir "$baml_proj" --all
-  done
-else
-  echo "SKIP: baml CLI not found"
 fi

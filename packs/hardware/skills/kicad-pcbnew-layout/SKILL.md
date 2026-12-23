@@ -15,17 +15,15 @@ Use this workflow when turning a KiCad `.net` netlist into a fully placed, route
 
 ## Prerequisites & Tool Audit
 
-Before generating or verifying a PCB, audit that `python3`, KiCad 10 (`kicad-cli` and `pcbnew`), and `ruff` are installed and on `PATH` (plus `baml` if verifying a paired `.kicad_sch`):
+Before generating or verifying a PCB, audit that `python3`, KiCad 10 (`kicad-cli` and `pcbnew`), and `ruff` are installed and on `PATH`:
 
 ```bash
 python3 --version
 kicad-cli --version
 ruff --version
-# Optional (only when verifying a paired .kicad_sch via skidl's verify_schematic):
-baml --version
 ```
 
-Retry with `BypassSandbox: true` on macOS if a sandbox blocks `/Applications/KiCad` or `~/.baml` before concluding a tool is missing.
+Retry with `BypassSandbox: true` on macOS if a sandbox blocks `/Applications/KiCad` before concluding a tool is missing.
 
 - **KiCad 10 (`kicad-cli` & bundled `pcbnew`)**:
   - **macOS (Homebrew)**: `brew install --cask kicad`
@@ -37,7 +35,6 @@ Retry with `BypassSandbox: true` on macOS if a sandbox blocks `/Applications/KiC
     to `~/.zshrc` (or `~/.bashrc`), reload with `source ~/.zshrc`, and verify `kicad-cli --version`.
 - **`python3` & `ruff`**:
   - **macOS / Linux (Homebrew)**: `brew install python ruff` (ensure `eval "$(/opt/homebrew/bin/brew shellenv)"` is in `~/.zshrc` / `~/.bashrc` on Apple Silicon macOS).
-- **Optional `baml`**: `brew install baml` (or `curl -fsSL https://pkg.boundaryml.com/install.sh | sh -s` with `$HOME/.local/bin` on `PATH`).
 
 ## Workflow Steps
 
@@ -111,7 +108,7 @@ kicad-cli pcb render --side bottom -o analysis/bottom.png --width 1200 --height 
 ```
 
 Confirm:
-- DRC (`--severity-all`) reports `0` violations/warnings, `0` unconnected items, and `0` schematic parity issues (if a `.kicad_sch` accompanies `Board.kicad_pcb`, verify it with `baml run --project-dir <skidl-skill-dir>/scripts/verify_schematic` for `kicad-cli sch export netlist` parity and post-netlist `PWR_FLAG` ERC checks first).
+- DRC (`--severity-all`) reports `0` violations/warnings, `0` unconnected items, and `0` schematic parity issues (if a `.kicad_sch` accompanies `Board.kicad_pcb`, verify it with `python3 <skidl-skill-dir>/scripts/verify_schematic.py` for `kicad-cli sch export netlist` parity and post-netlist `PWR_FLAG` ERC checks first).
 - `silk_annotator.py --inspect` exits `0` with `RESULT: PASS` (`0` tether drift, `0` split pairs, `0` overlaps, `0` keepout hits, `0` QR via/track hits).
 - (When optional `aklofas/kicad-happy` is installed) PCB analyzer reports `routing_complete: true`, `unrouted_net_count: 0`, `0` errors, and `0` `VP-001` via-in-pad warnings.
 - Exported CPL CSV contains `0` `DNP` / `TP*` / `FID*` rows.

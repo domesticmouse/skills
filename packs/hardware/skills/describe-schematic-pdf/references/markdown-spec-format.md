@@ -1,6 +1,6 @@
 # Circuit Description Markdown Format
 
-Every extracted circuit description must use the following 6-section layout in order so it is both human-readable and machine-parseable by `verify_circuit_md` (`scripts/verify_circuit_md/baml_src/verify_circuit_md.baml`) and downstream SKiDL/KiCad scripts.
+Every extracted circuit description must use the following 6-section layout in order so it is both human-readable and machine-parseable by `verify_circuit_md.py` (`scripts/verify_circuit_md.py`) and downstream SKiDL/KiCad scripts.
 
 ---
 

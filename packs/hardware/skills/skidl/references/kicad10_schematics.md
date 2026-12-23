@@ -87,12 +87,12 @@ On macOS, add `/Applications/KiCad/KiCad.app/Contents/MacOS` to `PATH` before ca
 
 ---
 
-## 2. Automated Verification (`verify_schematic`)
+## 2. Automated Verification (`verify_schematic.py`)
 
-Always verify generated `.kicad_sch` files against KiCad 10 Eeschema ERC and the authoritative SKiDL `.net` netlist using [verify_schematic.baml](../scripts/verify_schematic/baml_src/verify_schematic.baml):
+Always verify generated `.kicad_sch` files against KiCad 10 Eeschema ERC and the authoritative SKiDL `.net` netlist using [verify_schematic.py](../scripts/verify_schematic.py):
 
 ```bash
-baml run --project-dir <skill-dir>/scripts/verify_schematic -- \
+python3 <skill-dir>/scripts/verify_schematic.py \
     schematic/my_board.kicad_sch \
     --netlist my_board.net
 ```

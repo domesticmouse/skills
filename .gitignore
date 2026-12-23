@@ -2,9 +2,6 @@
 __pycache__/
 *.py[cod]
 
-# BAML local trace recordings
-.baml/
-
 # Claude
 /.claude/
 

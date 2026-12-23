@@ -15,26 +15,19 @@ SKiDL is a Python library for describing electronic circuits as code and outputt
 
 ## 1. Prerequisites, Tool Audit & Environment Configuration
 
-Before creating a virtual environment or running SKiDL/BAML helpers, audit that `uv`, KiCad 10 (`kicad-cli` and symbol libraries), `ruff`, and `baml` are installed and on `PATH`:
+Before creating a virtual environment or running SKiDL helpers, audit that `uv`, KiCad 10 (`kicad-cli` and symbol libraries), and `ruff` are installed and on `PATH`:
 
 ```bash
 uv --version
 kicad-cli --version
 ruff --version
-baml --version
 ```
 
-If `baml --version`, `uv --version`, or `kicad-cli --version` fails with a sandbox or `$HOME`/`/Applications` permission error, retry with `BypassSandbox: true` before concluding the tool is missing.
+If `uv --version` or `kicad-cli --version` fails with a sandbox or `$HOME`/`/Applications` permission error, retry with `BypassSandbox: true` before concluding the tool is missing.
 
 * **Install & Shell Configuration for Missing Tools**:
   * **`uv` & `ruff`**: `brew install uv ruff` (macOS/Linux), or install `uv` via `curl -LsSf https://astral.sh/uv/install.sh | sh`. If installed via script and not on `PATH`, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` (or `~/.bashrc`) and reload with `source ~/.zshrc`.
   * **KiCad 10 (`kicad-cli`, symbol & footprint libraries)**: `brew install --cask kicad` (macOS) or `sudo apt install kicad` (Debian/Ubuntu). On macOS, `kicad-cli` lives inside the app bundle — guide the user to add `export PATH="/Applications/KiCad/KiCad.app/Contents/MacOS:$PATH"` to `~/.zshrc` (or `~/.bashrc`), reload with `source ~/.zshrc`, and verify `kicad-cli --version`. On non-macOS hosts with custom paths, also export `KICAD10_SYMBOL_DIR` in `~/.zshrc` / `~/.bashrc`.
-  * **BAML CLI (`baml`, tested with `baml-cli 0.27.0`)** (for `scripts/jlcpcb_search` and `scripts/verify_schematic`):
-    * **macOS / Linux (Homebrew)**: `brew install baml`
-    * **macOS / Linux (install script)**: `curl -fsSL https://pkg.boundaryml.com/install.sh | sh -s` (ensure `$HOME/.local/bin` is on `PATH` in `~/.zshrc` / `~/.bashrc`)
-    * **Arch Linux**: `yay -S baml-bin`
-    * **Windows (PowerShell)**: `irm https://pkg.boundaryml.com/install.ps1 | iex`
-    * **Sandbox & First-Run Notes**: The first `baml` invocation downloads the toolchain into `~/.baml/` and requires network access. Because `baml` reads `~/.baml/state.toml` on startup (even with `BAML_TELEMETRY=off`), sandboxed agent terminals that block `~/.baml`—in addition to HTTPS access to `jlcpcb.com`—must run it outside the sandbox (`BypassSandbox: true`).
 * **Virtual Environment Setup (`uv`)**: `skidl` depends on `inspice` -> `h5py`. Avoid unreleased/bleeding-edge Python versions (such as Python 3.15) that lack prebuilt `h5py` binary wheels and fail compiling `libhdf5` from source. Target Python 3.12–3.14 and pass `--clear` so `uv venv` never blocks on an interactive prompt:
   ```bash
   uv venv --clear --python 3.14 .venv
@@ -199,19 +192,19 @@ generate_schematic(filepath="output_dir", top_name="my_board", flatness=0.0, aut
 generate_dot(file_="circuit.dot")
 ```
 
-* **KiCad 10 `.kicad_sch` Schematics**: When visual `.kicad_sch` files are requested, read [KiCad 10 Schematics & Verification](./references/kicad10_schematics.md) for the verified `@subcircuit` / `flatness=0.0` / negative-rail `.stub = True` / post-netlist `PWR_FLAG` rules, and run [verify_schematic.baml](./scripts/verify_schematic/baml_src/verify_schematic.baml) to validate ERC and `.net` pin-group parity.
+* **KiCad 10 `.kicad_sch` Schematics**: When visual `.kicad_sch` files are requested, read [KiCad 10 Schematics & Verification](./references/kicad10_schematics.md) for the verified `@subcircuit` / `flatness=0.0` / negative-rail `.stub = True` / post-netlist `PWR_FLAG` rules, and run [verify_schematic.py](./scripts/verify_schematic.py) to validate ERC and `.net` pin-group parity.
 
 * **JLCPCB PCBA BOM & Live LCSC Part Search**:
-  * To verify live JLCPCB stock, Basic vs. Extended library status (`$0` vs. `$3` feeder setup fee), datasheet links (`dataManualUrl`), and unit pricing before assigning LCSC part numbers, run [jlcpcb_search.baml](./scripts/jlcpcb_search/baml_src/jlcpcb_search.baml) from this skill's directory (`<skill-dir>`, e.g., `.agents/skills/skidl` or `<plugin-dir>/skills/skidl`; supports `--basic`, `-o/--output`, and `--delay` for multi-part BOM batches):
+  * To verify live JLCPCB stock, Basic vs. Extended library status (`$0` vs. `$3` feeder setup fee), datasheet links (`dataManualUrl`), and unit pricing before assigning LCSC part numbers, run [jlcpcb_search.py](./scripts/jlcpcb_search.py) from this skill's directory (`<skill-dir>`, e.g., `.agents/skills/skidl` or `<plugin-dir>/skills/skidl`; supports `--basic`, `-o/--output`, and `--delay` for multi-part BOM batches):
     ```bash
-    baml run --project-dir <skill-dir>/scripts/jlcpcb_search -- --in-stock-only --basic --delay 0.3 -o /tmp/jlc_parts.json "100k 0603" "TL074 SOIC-14"
+    python3 <skill-dir>/scripts/jlcpcb_search.py --in-stock-only --basic --delay 0.3 -o /tmp/jlc_parts.json "100k 0603" "TL074 SOIC-14"
     ```
   * To export a grouped 4-column JLCPCB BOM CSV (`Comment,Designator,Footprint,LCSC Part #`) or download offline catalog databases (`yaqwsx/jlcparts`, `CDFER/jlcpcb-parts-database`), read [JLCPCB PCBA BOM & Catalog Integration](./references/jlcpcb_bom.md).
 * **Post-Export Verification Checklist**:
   1. Confirm `ERC()` reported `0 errors, 0 warnings` in stdout and `<script>.erc` (note that SKiDL `3.0.0` still emits benign startup notices such as `fp-lib-table` or empty-root-tag warnings in `<script>.log` even when `.erc` is clean—confirm `.log` has no `Can't open file` or component errors).
   2. Verify `<script>.net` contains no `(lib "NO_LIB")` fallback entries (which indicate symbol files were unreadable inside a sandbox).
   3. Verify every row in `jlcpcb_bom.csv` has non-empty `Footprint` and `LCSC Part #` values.
-  4. If `.kicad_sch` schematics were generated, run `baml run --project-dir <skill-dir>/scripts/verify_schematic -- <schematic.kicad_sch> --netlist <script>.net` to confirm `0` non-`lib_symbol_mismatch` ERC violations and `100%` pin-group parity with `<script>.net`.
+  4. If `.kicad_sch` schematics were generated, run `python3 <skill-dir>/scripts/verify_schematic.py <schematic.kicad_sch> --netlist <script>.net` to confirm `0` non-`lib_symbol_mismatch` ERC violations and `100%` pin-group parity with `<script>.net`.
 
 ## 7. Code Quality & Linting (`ruff`)
 

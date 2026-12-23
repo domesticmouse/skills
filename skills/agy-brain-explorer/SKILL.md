@@ -14,24 +14,17 @@ This skill provides procedures and commands to discover, inspect, and audit Anti
 
 ## Execution Environment & Prerequisites
 
-### 1. Audit & Install Required Tools (`uv`, optional `baml`)
-Confirm `uv` is installed before running any command below (and `baml` if running the §12 multi-take `.cast` correlation workflow):
+### 1. Audit & Install Required Tools (`uv`)
+Confirm `uv` is installed before running any command below:
 ```bash
 uv --version
-# Optional (only for §12 multi-take .cast duration checks):
-baml --version
 ```
-If `uv` or `baml` fails with a sandbox or permission error (or `command not found` due to a sandboxed `$HOME` path), retry with `BypassSandbox: true` before concluding it is missing.
+If `uv` fails with a sandbox or permission error (or `command not found` due to a sandboxed `$HOME` path), retry with `BypassSandbox: true` before concluding it is missing.
 
 - **If `uv` is missing**, guide the user to install it and ensure it is on `PATH`:
   - **macOS / Linux (Homebrew)**: `brew install uv`
   - **macOS / Linux (install script)**: `curl -LsSf https://astral.sh/uv/install.sh | sh`
   - **Shell configuration** (if installed via the install script and `uv` is not on `PATH`): add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` (macOS/zsh) or `~/.bashrc` (bash), then reload with `source ~/.zshrc` (or open a new terminal) and re-run `uv --version`.
-- **If `baml` is missing** (only needed for §12):
-  - **macOS / Linux (Homebrew)**: `brew install baml`
-  - **macOS / Linux (install script)**: `curl -fsSL https://pkg.boundaryml.com/install.sh | sh -s` (ensure `$HOME/.local/bin` is on `PATH` in `~/.zshrc` / `~/.bashrc`)
-  - **Arch Linux**: `yay -S baml-bin`
-  - **Windows (PowerShell)**: `irm https://pkg.boundaryml.com/install.ps1 | iex`
 
 ### 2. Always Run via `uv`
 Run Python scripts using [`uv`](https://docs.astral.sh/uv/) so PEP 723 inline script dependencies (`typer>=0.12.0`) are automatically resolved and cached without manual virtual environment management.
@@ -242,7 +235,7 @@ uv run .agents/skills/agy-brain-explorer/scripts/agy-brain-explorer.py <SESSION>
 
 #### Multi-Take Recording Audit & Cleanup
 When an operator takes multiple attempts to record an `asciinema` `.cast` session in the same project workspace, `~/.gemini/**/brain/` accumulates every aborted or superseded session under that project (including sessions started from subdirectories like `<project>/lib`). Pair this audit with `/asciinema` (`.agents/skills/asciinema/references/RUNBOOK-FORMAT.md`) to run an incremental `Record → Correlate → Post-Process → Verify` gate after each recording and populate its `Cast ↔ Trajectory Correlation` ledger. Exporting by `--project` will include all takes (`01-...`, `02-...`, etc.). To isolate the canonical session(s):
-1. **Correlate Timestamps**: Read the `.cast` header `"timestamp"` (Unix epoch start time) and raw duration (`baml run --project-dir .agents/skills/asciinema/scripts/trim_cast -- <file> --info`), then compare against the `Created (Local)` and `Duration` fields in the exported `README.md` (or `agy-brain-explorer.py --project <proj>`).
+1. **Correlate Timestamps**: Read the `.cast` header `"timestamp"` (Unix epoch start time) and raw duration (`python3 .agents/skills/asciinema/scripts/trim-cast.py <file> --info`), then compare against the `Created (Local)` and `Duration` fields in the exported `README.md` (or `agy-brain-explorer.py --project <proj>`).
 2. **Trash Superseded Takes**: Move earlier aborted or superseded sessions to macOS Trash by short ID:
    ```bash
    uv run .agents/skills/agy-brain-explorer/scripts/agy-brain-explorer.py delete <OLD_ID_1> <OLD_ID_2> --force
