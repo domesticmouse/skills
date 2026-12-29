@@ -59,7 +59,7 @@ Retry with `BypassSandbox: true` if a sandbox blocks `$HOME` or `/Applications` 
 
 ## Phase 2 — Author & Audit VectorCraft Artwork
 
-1. Author a project-local `panel_art/generate_panel_art.py` importing [`vc_panel_lib.py`](./scripts/vc_panel_lib.py) from this skill's `scripts/` directory (`<skill-dir>/scripts`, e.g., `.agents/skills/eurorack-brutalist-panel/scripts` in a workspace install or `<plugin-dir>/skills/eurorack-brutalist-panel/scripts` in an Antigravity plugin install):
+1. Author a project-local `panel_art/generate_panel_art.py` importing [`vc_panel_lib.py`](./scripts/vc_panel_lib.py) from this skill's `./scripts/` directory:
    ```python
    import sys
    from pathlib import Path
@@ -76,7 +76,7 @@ Retry with `BypassSandbox: true` if a sandbox blocks `$HOME` or `/Applications` 
    VECTORCRAFT_NO_PREFS=1 vectorcraft-cli run --commands panel_art/build_steps.json > panel_art/_vc_run.log
    ```
    Confirm `0` warnings across all executed steps, then delete `panel_art/_vc_run.log`.
-3. Normalize SVGs to `1:1 mm` Plain SVGs and run the `40 px/mm` morphological clearance audit via `eurorack-panel`'s [`audit_panel_svgs.py`](../eurorack-panel/scripts/audit_panel_svgs.py) (where `<eurorack-panel-dir>` is sibling `../eurorack-panel` or `.agents/skills/eurorack-panel`; use `.venv/bin/python` with Pillow/NumPy installed, or `uv run --with pillow --with numpy python3`):
+3. Normalize SVGs to `1:1 mm` Plain SVGs and run the `40 px/mm` morphological clearance audit via [`audit_panel_svgs.py`](../eurorack-panel/scripts/audit_panel_svgs.py) (use `.venv/bin/python` with Pillow/NumPy installed, or `uv run --with pillow --with numpy python3`):
    ```bash
    .venv/bin/python <eurorack-panel-dir>/scripts/audit_panel_svgs.py \
      --spec-md panel_svg_spec.md \
@@ -123,7 +123,7 @@ Retry with `BypassSandbox: true` if a sandbox blocks `$HOME` or `/Applications` 
      --generate-map --map-format gerberx2 <panel>.kicad_pcb
    (cd manufacturing/panel_gerbers && zip -r ../<panel>_gerbers.zip .)
    ```
-2. Verify `complete: true`, `has_pth_drill: true`, `has_npth_drill: true`, and `0` findings when `kicad` analyzers are installed (resolve `<kicad-skill-dir>` from the installed `aklofas/kicad-happy` skill or plugin, e.g., `.agents/skills/kicad` or `~/.gemini/config/plugins/kicad-happy/skills/kicad`), plus inspect `-NPTH.drl` for routed oval slot toolpaths (`G00`/`M15`/`G01`/`M16`):
+2. Verify `complete: true`, `has_pth_drill: true`, `has_npth_drill: true`, and `0` findings when `kicad` analyzers are installed (resolve `<kicad-skill-dir>` from the installed `aklofas/kicad-happy` `kicad` skill root), plus inspect `-NPTH.drl` for routed oval slot toolpaths (`G00`/`M15`/`G01`/`M16`):
    ```bash
    if [ -f "<kicad-skill-dir>/scripts/analyze_gerbers.py" ]; then
      .venv/bin/python "<kicad-skill-dir>/scripts/analyze_gerbers.py" manufacturing/panel_gerbers/ --full

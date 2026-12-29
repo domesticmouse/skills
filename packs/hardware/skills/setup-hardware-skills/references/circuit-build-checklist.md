@@ -1,0 +1,75 @@
+# Circuit Build Checklist (From Photo to Bring-Up)
+
+A reusable end-to-end checklist for turning a reference circuit photo or schematic PDF into a verified, fab-ready PCB and tested hardware build. Aligned with the four mandatory **Design Checkpoints** in `docs/agents/hardware.md` (tracked in `docs/design-checkpoints.md`) and [glossary.md](glossary.md).
+
+## 0. Pack Install & Repo Setup (`/setup-hardware-skills`)
+- [ ] Install the 11-skill hardware pack via Antigravity plugin (`agy plugin install`) or `skills.sh` (`npx skills add domesticmouse/skills/packs/hardware`), plus the external `aklofas/kicad-happy` companion (`npx skills add aklofas/kicad-happy`).
+- [ ] Run `/setup-hardware-skills` in the target repo to verify KiCad/`ngspice`, installed hardware skills, and all 8 `kicad-happy` skills.
+- [ ] Confirm `AGENTS.md`, `docs/agents/hardware.md`, `.agents/hooks.json`, and recommended `.gitignore` build-artifact patterns (`*.lck`, `*.kicad_prl`, `*-backups/`, `fp-info-cache`, `.history/`, `fab/`, `analysis/**/*.cir`, `analysis/**/*.log`, `__pycache__/`, `*.py[cod]`, `datasheets/*.pdf`) are in place.
+- [ ] *(Optional — open-ended concepts only)* Use `/wayfinder` for upfront architectural fog before entering the deterministic build steps below.
+
+## 1. Reference Capture & Circuit Transcription — **Design Checkpoint 1**
+- [ ] *(Optional — Pre-Checkpoint 1 PDF ingestion, macOS)* If starting from a multi-page manual or vector schematic PDF, extract the upright schematic page with `extract-pdf-schematic` and transcribe/verify a structured `circuit.md` BOM + netlist with `describe-schematic-pdf`.
+- [ ] Save the source photo or extracted PDF in `reference/` (high resolution, legible values, refdes, and junction dots).
+- [ ] Identify functional blocks (power entry, input conditioning, core analog/digital stages, output driver).
+- [ ] Transcribe every component: value, tolerance, wattage/voltage rating, polarity (diodes, electrolytics, LEDs, transistors, IC pinouts), and net connections.
+- [ ] List ambiguities or omissions in the photo (unmarked power pins, missing decoupling, reverse-polarity/ESD protection, unclear values) and resolve them before drawing the schematic.
+- [ ] Lock project constraints: form factor (e.g., 3U Eurorack HP width, ±12 V Doepfer power), control ergonomics/layout intent, **Fab Preset** (default `jlcpcb-2layer-std`), and **Assembly Mode** (`economic`, `standard`, or `bare-pcb`).
+- [ ] **Design Checkpoint 1 sign-off:** Record locked requirements and decisions in `docs/design-checkpoints.md` before authoring `scripts/gen_sch.py`.
+
+## 2. Component Sourcing & Datasheets (`bom`, `lcsc`, `datasheets`)
+- [ ] Assign concrete MPNs and LCSC part numbers (`Cxxxxx`) for all populated parts.
+- [ ] Check **Assembly Stock** (for fab-populated SMT) vs. **Warehouse Stock** (for hand-soldered/THT parts) and **Feeder Class** (`basic`, `preferred`, `extended`) to avoid unnecessary reel fees.
+- [ ] Download datasheets to `datasheets/` and run **Spec Extraction** on all ICs and critical semiconductors (op-amps, diodes, LEDs) so pinouts, absolute maximum ratings, rail headroom, and footprint drawings are verified and automatically promoted to `behavioral_datasheet` **Model Fidelity** in SPICE.
+
+## 3. Pre-Schematic Analog Verification (`analog-stage-verify`, `spice`)
+- [ ] Build a full-chain `ngspice` testbench (stored in `spice/` or `scripts/sim_*.py`), using `make_tran_card(..., uic=False)` by default (avoid `.tran ... uic` unless justified).
+- [ ] Record **Model Fidelity** (`vendor_macromodel`, `behavioral_datasheet`, `behavioral_lookup`, or `ideal`) for every simulated component.
+- [ ] Run `stage_audit.py` (`ASV-001..005`) and full-chain `ngspice` simulation across `quiet`/`nominal`/`hot` corners to verify DC operating points, headroom/clipping, semiconductor `AbsMax` (peak reverse BJT $V_{EBO}$ vs. `transistor.vebo_max`), op-amp $C_L$ step overshoot at pot extremes (`0%`/`100%`), filter cutoffs, gain staging, transient settling, and cross-stage boundary invariants (re-run whenever topology, buffers, pots, diodes, or op-amps change).
+
+## 4. Schematic Authoring & Inner-Loop Check — **Design Checkpoint 2** (`kicad-schematic-author`, `kicad-visual-qa`)
+- [ ] Author or generate `.kicad_sch` via versioned `scripts/gen_sch.py`.
+- [ ] Add power-entry protection (reverse-polarity, bulk + per-IC decoupling), power flags (`PWR_FLAG` value hidden by default), and test points.
+- [ ] Populate all symbol fields: Value, Footprint, Description, Datasheet, MPN, LCSC, **Feeder Class**, and DNP flags.
+- [ ] Run the schematic **Inner-Loop Check** (`sch_check.py --strict`) and `kicad` (`analyze_schematic.py`) circuit review:
+  - [ ] KiCad ERC passes with zero errors and zero electrical warnings (sandbox library-table warnings are separated automatically).
+  - [ ] Schematic/BOM lint passes (no missing footprints, values, or part numbers on non-DNP parts).
+  - [ ] Inspect the **zoomed schematic stage crop PNGs** auto-generated by `sch_check.py` (full-sheet PDFs and `full_sheet.png` are never sufficient for label-legibility **Visual QA**; verify upright labels, clear junction dots, no overlaps).
+- [ ] **Design Checkpoint 2 sign-off:** Record ERC (`sch_check.py --strict`), `kicad` (`analyze_schematic.py`), `analog-stage-verify` (`ASV-001..005` + quantitative headroom, BJT $V_{EBO}$/`AbsMax`, and op-amp $C_L$ sign-off with **Model Fidelity**), and zoomed crop PNG paths in `docs/design-checkpoints.md`, get human approval, and consider starting a fresh conversation (pointing at `docs/design-checkpoints.md`) or running `/compact` before layout.
+
+## 5. Front Panel Candidates & Mechanical Alignment — **Design Checkpoint 3a** (`eurorack-module`)
+- [ ] Define board outline, mounting holes, 3U rail clearances (`>= 9.0 mm`), and panel revision (`rev` in `panel.json` for `SILK-REV` parity — auto-placed on `B.SilkS` for FR4 or `F.SilkS` bottom margin for Aluminum). `gen_panel.py` auto-emits rail- and edge-safe `1.5 mm` `F.SilkS` control labels matching `--svg-out` 1:1 (pass `--no-control-labels` to opt out).
+- [ ] Generate and present **2–3 distinct candidate `panel.json` / SVG previews** (`gen_panel.py --panel-spec <candidate.json> --svg-out <preview.svg>`) exploring creative layouts (staggered columns, 2-wide/3-wide jack rows, signal-flow grouping, slimline/custom `knob_od_mm` overrides) when exact coordinates were not supplied.
+- [ ] Verify hard physical invariants pass with zero errors (Doepfer 3U envelope, M3 slots, `>= 9.0 mm` rail keepouts, power header pinout/silkscreen, `<= 0.05 mm` **Mechanical Anchor** alignment, `EU-007`, `SILK-REV`, and cutout/nut collision/edge checks) while treating knob/plug clearance rings, L/R edge overhang, and `< 9.5 mm` jack pitch as advisory ergonomic notes.
+- [ ] **Design Checkpoint 3a sign-off:** Lock the chosen `panel.json` and **Mechanical Anchors** in `docs/design-checkpoints.md`.
+
+## 6. Staged PCB Floorplan, Placement & Routing — **Design Checkpoint 3b/3c** (`kicad-pcb-layout`, `kicad-visual-qa`)
+- [ ] **Checkpoint 3b (Major-component floorplan):** Run `scripts/layout_pcb.py --preview` to place only **Mechanical Anchors**, ICs, bulky THT parts, `Edge.Cuts`, and `RULE_AREA` keepouts (skipping unplaced-passive **Schematic Parity**); inspect 2D top/bottom renders and get floorplan approval.
+- [ ] **Checkpoint 3c (Full placement commit):** Run `scripts/layout_pcb.py` to commit remaining SMD passives, per-IC decoupling caps (`<= 1 µF` ceramic within `3.0 mm` of each IC power pin for `DC-001`), fiducials, board revision label, and non-overlapping footprint silkscreen (`place_silkscreen_labels()`). Run `pcb_check.py --placement-only --strict` (requiring `0` DRC errors, `0` DFM errors, `0` **Schematic Parity** errors, and `0` non-library `board_warnings` such as `silk_overlap`, `silk_over_copper`, `silk_edge_clearance`, `courtyards_overlap` while ignoring unrouted nets and sandbox `library_warnings`), run `eurorack_lint.py` (when Eurorack profile), and inspect the unrouted `top.png`/`bottom.png` renders via **Visual QA** before routing.
+- [ ] **Design Checkpoint 3 sign-off:** Record approved floorplan and placement in `docs/design-checkpoints.md`, get human approval, and consider starting a fresh conversation (pointing at `docs/design-checkpoints.md`) or running `/compact` before routing.
+- [ ] **Routing (`scripts/route_pcb.py`):** Clear prior unlocked tracks/vias/zones, route via `pcb_router` (`PcbBuilder.route_nets()` or `pcb_router.py` CLI) with **Fab Preset** rules and per-net power rail widths (preserving any locked hand-tuned tracks), emit `VP-001`- and fiducial-safe `GND` fanouts + `B.Cu` copper pour (with automatic isolated-island removal), and refill zones.
+- [ ] Run the PCB **Inner-Loop Check** (`pcb_check.py`):
+  - [ ] DRC passes with zero errors, refilled zones, and **Schematic Parity** (verified tight **Mechanical Anchor** courtyard overlaps with `>= 0.20 mm` physical `Fab` air gap are logged as non-blocking `info` advisories).
+  - [ ] Fast 2D/3D renders plus targeted `--ref` / `--zoom-ref` **Visual QA** crops pass.
+
+## 7. Routed PCB, Optional Polish & Full Design Review — **Design Checkpoint 4** (`kicad`, `emc`, `spice`, `kicad-visual-qa`)
+- [ ] *(Optional — Pre-Checkpoint 4 silkscreen polish)* Run `kicad-silkscreen-markup` for deep silkscreen polish, KiCad GUI `silk_layout.json` round-trip, `B.Fab` fabrication notes, or 3D mm-ruler previews.
+- [ ] *(Optional — Pre-Checkpoint 4 custom front-panel artwork)* Export a blank-front FR4 panel + `panel_svg_spec.md` (`gen_panel.py --blank-front --spec-md`) and run `eurorack-brutalist-panel` for Matte Black + ENIG Gold + White Silkscreen VectorCraft artwork, 40 px/mm clearance audit, and KiCad SVG import.
+- [ ] Re-run full-chain SPICE verification against final schematic values.
+- [ ] Run EMC, thermal, parasitic, and DFM analyses (applying `<20 kHz` 2-layer analog EMC rules where applicable).
+- [ ] Complete the full **Visual QA** suite and sign off the Pass/Fail/N/A checklist (pin-1 markers, diode/cap polarity silkscreen, no silkscreen on pads, refdes readability, 3D mechanical clearance).
+- [ ] **Design Checkpoint 4 sign-off:** Record routed 2D/3D renders, DRC/DFM/**Schematic Parity** summary, and full **Design Review** sign-off in `docs/design-checkpoints.md` and get explicit human approval **before** running **Fab Gate**.
+
+## 8. Release Pack & Fab Gate (`jlcpcb-release-pack`, `jlcpcb` / `pcbway`)
+- [ ] Confirm **Design Checkpoint 4** is approved in `docs/design-checkpoints.md` (unless explicitly opted out).
+- [ ] Export Gerbers, Excellon drill files, BOM, and CPL for the chosen **Assembly Mode**.
+- [ ] Verify CPL rotation offsets and pin-1 orientations against fab conventions.
+- [ ] Run the **Fab Gate** (`release_pack.py`, passing `--extra-catalog` if using custom project **Mechanical Anchors**: ERC, DRC, **Schematic Parity**, filled zones, **Fab Preset** DFM, `SILK-REV`, Gerber/drill check, CPL rotation check, non-DNP BOM completeness, and **Visual QA** attestation) until `fab_ready` passes with zero blockers (audited tight **Mechanical Anchor** courtyard advisories are logged in `fab-gate-report.md` without requiring `--allow-draft`).
+- [ ] Upload to the fab house, inspect their online Gerber + 3D PCBA placement preview, and place the order.
+
+## 9. Physical Bring-Up & Validation
+- [ ] Visually inspect received boards and solder joints (IC pin-1 orientation, diode cathodes, electrolytic polarity, power header keying).
+- [ ] Unpowered continuity test: confirm no shorts between `+12V`, `-12V`, and `GND`.
+- [ ] Current-limited power-up: verify rail voltages at every IC power pin and check for abnormal heating.
+- [ ] Probe stage-by-stage with a multimeter/oscilloscope and compare DC bias and waveforms against SPICE predictions.
+- [ ] Assemble front panel, calibrate/trim controls, and record any rev-B errata in the repo.

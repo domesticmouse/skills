@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "verified_kicad_version": "10.0.1",
+  "parts": [
+    {
+      "id": "WQP-PJ398SM",
+      "footprint": "Connector_Audio:Jack_3.5mm_QingPu_WQP-PJ398SM_Vertical_CircularHoles",
+      "anchor_offset_mm": [0.0, 6.48],
+      "panel_cutout_mm": 6.2,
+      "nut_od_mm": 8.0,
+      "default_knob_od_mm": 9.0,
+      "min_pitch_mm": 9.5,
+      "mount_side": "F",
+      "verified_kicad_version": "10.0.1"
+    },
+    {
+      "id": "RD901F-40-00D",
+      "footprint": "Potentiometer_THT:Potentiometer_Alpha_RD901F-40-00D_Single_Vertical",
+      "anchor_offset_mm": [7.5, 2.5],
+      "panel_cutout_mm": 7.2,
+      "nut_od_mm": 10.0,
+      "default_knob_od_mm": 12.0,
+      "min_pitch_mm": 18.0,
+      "mount_side": "F",
+      "verified_kicad_version": "10.0.1"
+    },
+    {
+      "id": "LED_D3.0mm",
+      "footprint": "LED_THT:LED_D3.0mm",
+      "anchor_offset_mm": [1.27, 0.0],
+      "panel_cutout_mm": 3.2,
+      "nut_od_mm": 3.8,
+      "default_knob_od_mm": 4.0,
+      "min_pitch_mm": 6.0,
+      "mount_side": "F",
+      "verified_kicad_version": "10.0.1"
+    },
+    {
+      "id": "LED_D5.0mm",
+      "footprint": "LED_THT:LED_D5.0mm",
+      "anchor_offset_mm": [1.27, 0.0],
+      "panel_cutout_mm": 5.2,
+      "nut_od_mm": 5.8,
+      "default_knob_od_mm": 6.0,
+      "min_pitch_mm": 8.0,
+      "mount_side": "F",
+      "verified_kicad_version": "10.0.1"
+    },
+    {
+      "id": "Toggle_SPDT_Submini",
+      "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",
+      "anchor_offset_mm": [0.0, 2.54],
+      "panel_cutout_mm": 5.2,
+      "nut_od_mm": 8.0,
+      "default_knob_od_mm": 9.0,
+      "min_pitch_mm": 12.0,
+      "mount_side": "F",
+      "verified_kicad_version": "10.0.1"
+    },
+    {
+      "id": "Doepfer_Power_2x05",
+      "footprint": "Connector_IDC:IDC-Header_2x05_P2.54mm_Vertical",
+      "anchor_offset_mm": [1.27, 5.08],
+      "panel_cutout_mm": 0.0,
+      "nut_od_mm": 0.0,
+      "default_knob_od_mm": 0.0,
+      "min_pitch_mm": 0.0,
+      "mount_side": "B",
+      "verified_kicad_version": "10.0.1"
+    },
+    {
+      "id": "Doepfer_Power_2x08",
+      "footprint": "Connector_IDC:IDC-Header_2x08_P2.54mm_Vertical",
+      "anchor_offset_mm": [1.27, 8.89],
+      "panel_cutout_mm": 0.0,
+      "nut_od_mm": 0.0,
+      "default_knob_od_mm": 0.0,
+      "min_pitch_mm": 0.0,
+      "mount_side": "B",
+      "verified_kicad_version": "10.0.1"
+    }
+  ]
+}
