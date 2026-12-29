@@ -1,8 +1,8 @@
 {
   "name": "domesticmouse-hardware",
   "displayName": "Domesticmouse Hardware",
-  "description": "Electronic circuit design, schematic PDF extraction, SKiDL and KiCad 10 schematic/2-layer PCB layout, collision-free silkscreen markup, JLCPCB PCBA workflows, and 3U Eurorack front panels.",
-  "version": "0.1.0",
+  "description": "KiCad 10 native hardware development: repo setup, PDF schematic ingestion, programmatic schematic authoring, ngspice analog verification, 2-layer PCB layout, silkscreen polish, visual QA, 3U Eurorack panels and brutalist artwork, and fail-closed JLCPCB release packs.",
+  "version": "0.2.0",
   "author": {
     "name": "Brett Morgan",
     "url": "https://github.com/domesticmouse"
@@ -14,8 +14,8 @@
   },
   "logo": "assets/logo.png",
   "suggestedPrompts": [
-    "Extract a schematic PDF page and write a verified Markdown circuit specification",
-    "Generate a KiCad 10 schematic and routed 2-layer PCB with silkscreen markup from a SKiDL netlist",
-    "Design a mated 3U Eurorack front panel with clearance-audited SVG artwork for JLCPCB"
+    "Run /setup-hardware-skills to bootstrap this repo, author a KiCad 10 schematic, and verify analog stages with ngspice",
+    "Lay out and route a 2-layer KiCad 10 PCB with silkscreen polish, visual QA, and a JLCPCB release pack",
+    "Extract a schematic PDF into a verified circuit spec, or design a 3U Eurorack module with Matte Black + ENIG front panel artwork"
   ]
 }

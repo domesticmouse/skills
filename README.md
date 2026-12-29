@@ -116,10 +116,10 @@ npx skills add domesticmouse/skills/packs/gpui
 
 ### [`packs/hardware`](packs/hardware) — Hardware Development (`domesticmouse-hardware`)
 
-Circuit design, schematic extraction, KiCad 10 schematic and 2-layer PCB layout, silkscreen markup, JLCPCB PCBA workflows, and 3U Eurorack front panels. *Several skills require KiCad 10; the PDF schematic skills require macOS.* See [`packs/hardware/README.md`](packs/hardware/README.md) for full Antigravity plugin management options.
+Eleven KiCad 10 native hardware skills covering repo setup, PDF schematic ingestion, programmatic schematic authoring, `ngspice` analog verification, 2-layer PCB layout, silkscreen markup, visual QA, 3U Eurorack modules and brutalist front panel artwork, and fail-closed JLCPCB release packs. *Run `/setup-hardware-skills` first in any target hardware repo. See [`packs/hardware/README.md`](packs/hardware/README.md) for the Prerequisite Matrix, tutorials, and Antigravity plugin management options.*
 
 ```bash
-# Install via skills.sh
+# Install all 11 skills via skills.sh
 npx skills add domesticmouse/skills/packs/hardware
 
 # Or install as a toggleable Antigravity plugin
@@ -127,16 +127,21 @@ git clone https://github.com/domesticmouse/skills.git
 agy plugin install ./skills/packs/hardware
 ```
 
-> **Companion skills:** Pair with [`aklofas/kicad-happy`](https://github.com/aklofas/kicad-happy) (`npx skills add aklofas/kicad-happy`) for schematic, PCB, and Gerber analysis and fabrication verification.
+> **Companion skills:** Pair with [`aklofas/kicad-happy`](https://github.com/aklofas/kicad-happy) (`npx skills add aklofas/kicad-happy`) for schematic, PCB, EMC, thermal, and Gerber analysis and fabrication verification.
 
-- **[`describe-schematic-pdf`](packs/hardware/skills/describe-schematic-pdf/SKILL.md):** Extract a rebuild-ready Markdown circuit specification—signal flow, panel I/O, functional blocks, BOM, and verified pin-to-pin netlist—from a vector schematic PDF. *(macOS)*
-- **[`eurorack-brutalist-panel`](packs/hardware/skills/eurorack-brutalist-panel/SKILL.md):** Design, audit, and KiCad-integrate Matte Black, ENIG Gold, and White Silkscreen 3U Eurorack front panels using VectorCraft.
-- **[`eurorack-panel`](packs/hardware/skills/eurorack-panel/SKILL.md):** Generate mated Doepfer A-100 3U Eurorack front panels in KiCad from a main circuit PCB, including mechanical offset compensation, mounting slots, SVG clearance checks, DRC, and JLCPCB Gerbers.
+- **[`setup-hardware-skills`](packs/hardware/skills/setup-hardware-skills/SKILL.md):** Bootstrap a target hardware repository, probe KiCad 10 / `ngspice` / companion tools, host the shared `kicad_hw` library, and seed repo hooks and routing docs.
 - **[`extract-pdf-schematic`](packs/hardware/skills/extract-pdf-schematic/SKILL.md):** Extract a circuit schematic from a PDF manual page into a cropped, upright, lossless vector PDF with PNG preview. *(macOS)*
-- **[`kicad-pcbnew-layout`](packs/hardware/skills/kicad-pcbnew-layout/SKILL.md):** Programmatically place, route, and `GND`-copper-pour 2-layer KiCad 10 boards from `.net` netlists using KiCad's `pcbnew` Python API.
-- **[`kicad-schematic-layout`](packs/hardware/skills/kicad-schematic-layout/SKILL.md):** Generate clean, wired single-sheet A3 KiCad 10 schematics from a SKiDL circuit or `.net` netlist with ERC and BOM/netlist verification.
-- **[`kicad-silkscreen-markup`](packs/hardware/skills/kicad-silkscreen-markup/SKILL.md):** Apply collision-free Reference/Value silkscreen labels, polarity markers, fabrication notes, bidirectional KiCad layout syncing, and 3D silkscreen previews.
-- **[`skidl`](packs/hardware/skills/skidl/SKILL.md):** Design circuits in Python with SKiDL to produce KiCad netlists, hierarchical subcircuits, ERC checks, schematic verification, and JLCPCB/LCSC PCBA BOMs.
+- **[`describe-schematic-pdf`](packs/hardware/skills/describe-schematic-pdf/SKILL.md):** Tile a vector schematic PDF and produce a rebuild-ready Markdown circuit specification—signal flow, panel I/O, functional blocks, BOM, and verified pin-to-pin netlist. *(macOS)*
+- **[`kicad-schematic-author`](packs/hardware/skills/kicad-schematic-author/SKILL.md):** Author or modify KiCad 10 `.kicad_sch` files programmatically in Python, flatten symbol pin coordinates, attach LCSC/MPN/Feeder Class properties, and run schematic lint and ERC.
+- **[`analog-stage-verify`](packs/hardware/skills/analog-stage-verify/SKILL.md):** Audit cross-stage analog boundaries and run full-chain `ngspice` transient benches with explicit Model Fidelity.
+- **[`eurorack-module`](packs/hardware/skills/eurorack-module/SKILL.md):** Design 3U Doepfer A-100 Eurorack modules and FR4/aluminum front panels with Mechanical Anchor placement, `gen_panel.py`, `panel_svg_spec.md` export, and 3U clearance linting.
+- **[`kicad-pcb-layout`](packs/hardware/skills/kicad-pcb-layout/SKILL.md):** Programmatically place, octilinear-route, GND-void-stitch, and DFM-lint 2-layer KiCad 10 PCBs via `pcbnew` with Schematic Parity and DRC checks.
+- **[`kicad-silkscreen-markup`](packs/hardware/skills/kicad-silkscreen-markup/SKILL.md):** Apply collision-free Reference/Value silkscreen labels, polarity markers, fabrication notes, bidirectional `silk_layout.json` KiCad layout syncing, and 3D silkscreen previews.
+- **[`eurorack-brutalist-panel`](packs/hardware/skills/eurorack-brutalist-panel/SKILL.md):** Design, clearance-audit (40 px/mm), and headless-import Matte Black, ENIG Gold, and White Silkscreen 3U Eurorack front panels using VectorCraft.
+- **[`kicad-visual-qa`](packs/hardware/skills/kicad-visual-qa/SKILL.md):** Render and visually inspect KiCad schematics and PCBs via zoomed crops and 2D/3D views for Design Review and Fab Gate sign-off.
+- **[`jlcpcb-release-pack`](packs/hardware/skills/jlcpcb-release-pack/SKILL.md):** Export, rotation-check, and package JLCPCB fabrication and assembly releases (`economic`, `standard`, or `bare-pcb`) through a fail-closed Fab Gate.
+
+*Retired legacy hardware skills live in [`retired/`](retired/).*
 
 ## Repository Layout
 
