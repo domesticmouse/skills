@@ -7,9 +7,10 @@ and ``.net`` files round-trip losslessly.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, List, Optional, Sequence, Union
+from typing import TYPE_CHECKING, Any
 
 
 class SexpError(ValueError):
@@ -20,8 +21,9 @@ class Symbol(str):
     """A bare (unquoted) S-expression atom such as ``kicad_sch``, ``yes``, or ``1.27``."""
 
 
-SexpAtom = Union[Symbol, str, int, float, bool]
-SexpNode = Union[List[Any], SexpAtom]
+if TYPE_CHECKING:
+    SexpAtom = Symbol | str | int | float | bool
+    SexpNode = list[Any] | SexpAtom
 
 
 @dataclass(frozen=True)
@@ -272,7 +274,7 @@ def find_all(node: Any, tag: str, *, recursive: bool = False) -> list[list[Any]]
     return results
 
 
-def find_first(node: Any, tag: str, *, recursive: bool = False) -> Optional[list[Any]]:
+def find_first(node: Any, tag: str, *, recursive: bool = False) -> list[Any] | None:
     """Return the first child S-expression list starting with *tag*, or None."""
     if not isinstance(node, list):
         return None
@@ -287,7 +289,7 @@ def find_first(node: Any, tag: str, *, recursive: bool = False) -> Optional[list
     return None
 
 
-def atom(node: Any, tag: str, default: Optional[str] = None) -> Optional[str]:
+def atom(node: Any, tag: str, default: str | None = None) -> str | None:
     """Return the scalar value of a direct child ``(tag value)`` or *default*."""
     child = find_first(node, tag)
     if child is not None and len(child) >= 2 and not isinstance(child[1], list):
@@ -295,7 +297,7 @@ def atom(node: Any, tag: str, default: Optional[str] = None) -> Optional[str]:
     return default
 
 
-def get_prop(node: Any, name: str, default: Optional[str] = None) -> Optional[str]:
+def get_prop(node: Any, name: str, default: str | None = None) -> str | None:
     """Get a KiCad ``(property ...)`` value by *name*.
 
     Supports both schematic/PCB form ``(property "Name" "Value" ...)`` and
@@ -303,7 +305,11 @@ def get_prop(node: Any, name: str, default: Optional[str] = None) -> Optional[st
     """
     for prop in find_all(node, "property"):
         # Form 1: (property "Name" "Value" ...)
-        if len(prop) >= 3 and not isinstance(prop[1], list) and not isinstance(prop[2], list):
+        if (
+            len(prop) >= 3
+            and not isinstance(prop[1], list)
+            and not isinstance(prop[2], list)
+        ):
             if str(prop[1]) == name:
                 return str(prop[2])
         # Form 2: (property (name "Name") (value "Value"))
@@ -317,7 +323,11 @@ def get_props(node: Any) -> dict[str, str]:
     """Return a dict of all ``(property ...)`` entries on *node*."""
     props: dict[str, str] = {}
     for prop in find_all(node, "property"):
-        if len(prop) >= 3 and not isinstance(prop[1], list) and not isinstance(prop[2], list):
+        if (
+            len(prop) >= 3
+            and not isinstance(prop[1], list)
+            and not isinstance(prop[2], list)
+        ):
             props[str(prop[1])] = str(prop[2])
         else:
             k = atom(prop, "name")
@@ -333,7 +343,11 @@ def set_prop(node: Any, name: str, value: str) -> bool:
     Returns True if the property was found and updated, False otherwise.
     """
     for prop in find_all(node, "property"):
-        if len(prop) >= 3 and not isinstance(prop[1], list) and not isinstance(prop[2], list):
+        if (
+            len(prop) >= 3
+            and not isinstance(prop[1], list)
+            and not isinstance(prop[2], list)
+        ):
             if str(prop[1]) == name:
                 prop[2] = value
                 return True
@@ -345,7 +359,7 @@ def set_prop(node: Any, name: str, value: str) -> bool:
     return False
 
 
-def as_float(val: Any, default: Optional[float] = None) -> Optional[float]:
+def as_float(val: Any, default: float | None = None) -> float | None:
     """Safely convert an S-expression atom to float."""
     if val is None or isinstance(val, list):
         return default
@@ -355,7 +369,7 @@ def as_float(val: Any, default: Optional[float] = None) -> Optional[float]:
         return default
 
 
-def as_int(val: Any, default: Optional[int] = None) -> Optional[int]:
+def as_int(val: Any, default: int | None = None) -> int | None:
     """Safely convert an S-expression atom to int."""
     if val is None or isinstance(val, list):
         return default

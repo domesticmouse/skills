@@ -48,10 +48,27 @@ import os, sys
 from pathlib import Path
 
 _home = Path.home()
-_roots = [Path(d).expanduser() for d in os.environ.get("KICAD_HW_SKILLS_DIRS", "").split(os.pathsep) if d.strip()]
+_roots = [
+    Path(d).expanduser()
+    for d in os.environ.get("KICAD_HW_SKILLS_DIRS", "").split(os.pathsep)
+    if d.strip()
+]
 for _b in Path(__file__).resolve().parents:
-    _roots.extend((_b / ".agents/skills", _b / ".claude/skills", *sorted((_b / ".agents/plugins").glob("*/skills"))))
-_roots.extend((_home / ".gemini/config/skills", *sorted((_home / ".gemini/config/plugins").glob("*/skills")), _home / ".agents/skills", _home / ".claude/skills"))
+    _roots.extend(
+        (
+            _b / ".agents/skills",
+            _b / ".claude/skills",
+            *sorted((_b / ".agents/plugins").glob("*/skills")),
+        )
+    )
+_roots.extend(
+    (
+        _home / ".gemini/config/skills",
+        *sorted((_home / ".gemini/config/plugins").glob("*/skills")),
+        _home / ".agents/skills",
+        _home / ".claude/skills",
+    )
+)
 for _r in _roots:
     _p = _r / "setup-hardware-skills" / "scripts"
     if (_p / "kicad_hw").is_dir():
@@ -59,6 +76,7 @@ for _r in _roots:
         break
 
 from kicad_hw.toolchain import add_skill_scripts
+
 add_skill_scripts("kicad-schematic-author")
 import kicad_sch_builder as ksb
 ```

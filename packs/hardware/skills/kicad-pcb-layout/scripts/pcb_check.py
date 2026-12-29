@@ -16,21 +16,24 @@ import hashlib
 import json
 import sys
 import tempfile
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
-import _hw_path  # noqa: E402, F401
-import pcb_dfm_lint  # noqa: E402
-from kicad_hw import mechanical_anchors, toolchain  # noqa: E402
+import _hw_path  # noqa: F401
+import pcb_dfm_lint
+from kicad_hw import mechanical_anchors, toolchain
 
-LIBRARY_DRC_WARNING_TYPES: frozenset[str] = frozenset({
-    "lib_footprint_issues",
-    "lib_footprint_mismatch",
-})
+LIBRARY_DRC_WARNING_TYPES: frozenset[str] = frozenset(
+    {
+        "lib_footprint_issues",
+        "lib_footprint_mismatch",
+    }
+)
 
 
 def _evaluate_drc_report(
@@ -38,17 +41,19 @@ def _evaluate_drc_report(
     board_path: Path,
     *,
     strict: bool,
-    extra_catalog: Optional[Path | str] = None,
+    extra_catalog: Path | str | None = None,
     placement_only: bool = False,
 ) -> dict[str, Any]:
     violations = raw.get("violations", [])
     unconnected = raw.get("unconnected_items", [])
     parity = raw.get("schematic_parity", [])
 
-    drc_errors, drc_warnings, drc_advisories = mechanical_anchors.classify_drc_violations(
-        violations,
-        board_path,
-        extra_catalog=extra_catalog,
+    drc_errors, drc_warnings, drc_advisories = (
+        mechanical_anchors.classify_drc_violations(
+            violations,
+            board_path,
+            extra_catalog=extra_catalog,
+        )
     )
     library_warnings = [
         w for w in drc_warnings if w.get("type") in LIBRARY_DRC_WARNING_TYPES
@@ -85,7 +90,7 @@ def _run_drc(
     board_path: Path,
     *,
     strict: bool,
-    extra_catalog: Optional[Path | str] = None,
+    extra_catalog: Path | str | None = None,
     placement_only: bool = False,
 ) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="kicad_pcb_drc_") as td:
@@ -175,22 +180,20 @@ def _render_views(board_path: Path, out_dir: Path) -> dict[str, str]:
 def run_pcb_check(
     board_path: Path | str,
     *,
-    run_script: Optional[Path | str] = None,
+    run_script: Path | str | None = None,
     fab_preset: str = "jlcpcb-2layer-std",
     strict: bool = False,
-    out_dir: Optional[Path | str] = None,
-    extra_catalog: Optional[Path | str] = None,
+    out_dir: Path | str | None = None,
+    extra_catalog: Path | str | None = None,
     placement_only: bool = False,
 ) -> dict[str, Any]:
     """Execute the full PCB Inner-Loop Check and return a structured summary dict."""
     board = Path(board_path).resolve()
     render_dir = (
-        Path(out_dir).resolve()
-        if out_dir is not None
-        else default_out_dir(board)
+        Path(out_dir).resolve() if out_dir is not None else default_out_dir(board)
     )
 
-    run_result: Optional[dict[str, Any]] = None
+    run_result: dict[str, Any] | None = None
     if run_script is not None:
         script_path = Path(run_script).resolve()
         res = toolchain.run_kicad_python(script_path, check=False)
@@ -243,7 +246,9 @@ def run_pcb_check(
 def _format_text(summary: dict[str, Any]) -> str:
     status = "PASS" if summary["passed"] else "FAIL"
     mode_tag = " [placement-only]" if summary.get("placement_only") else ""
-    lines = [f"PCB Inner-Loop Check [{status}]{mode_tag} — {Path(summary['board']).name}"]
+    lines = [
+        f"PCB Inner-Loop Check [{status}]{mode_tag} — {Path(summary['board']).name}"
+    ]
     if summary.get("run"):
         r = summary["run"]
         lines.append(f"  1. Generator: {r['script']} (rc={r['returncode']})")
@@ -287,7 +292,9 @@ def _format_text(summary: dict[str, Any]) -> str:
         for w in board_warnings[:10]:
             lines.append(f"     [DRC WARN]  [{w.get('type')}] {w.get('description')}")
         if len(board_warnings) > 10:
-            lines.append(f"     ... and {len(board_warnings) - 10} more board warning(s)")
+            lines.append(
+                f"     ... and {len(board_warnings) - 10} more board warning(s)"
+            )
         for a in drc_advisories[:10]:
             lines.append(f"     [DRC INFO]  {a.get('type')}: {a.get('description')}")
         for p in drc["schematic_parity"][:10]:
@@ -300,7 +307,7 @@ def _format_text(summary: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Single-command KiCad 10 PCB Inner-Loop Check (run, DFM lint, DRC + parity, 3D renders)."
     )

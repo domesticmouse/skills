@@ -71,13 +71,16 @@ Split PCB generation into three repeatable stages so major-component floorplans 
 
 ```python
 # kicad_pcb_builder.py & pcb_router.py (via toolchain.add_skill_scripts("kicad-pcb-layout"))
-b = PcbBuilder(pcb, sch_path=sch, pro_path=pro, fab_preset="jlcpcb-2layer-std", create_new=True)
+b = PcbBuilder(
+    pcb, sch_path=sch, pro_path=pro, fab_preset="jlcpcb-2layer-std", create_new=True
+)
 b.place_from_schematic("U1", x, y, rot_deg=0, side="B")
 b.place_decoupling("C1", "U1", "8", offset_mm=(2.2, 0.0), side="B")
 b.place_fiducials(side="auto", count=3)
 b.place_board_label("Module", "Rev 1.0", "2026-12-22", layer="B.SilkS")
 b.place_silkscreen_labels(side="B", value_prefixes=("R", "C"))
-b.add_copper_zone("GND", layer="B.Cu", priority=0); b.refill_zones()
+b.add_copper_zone("GND", layer="B.Cu", priority=0)
+b.refill_zones()
 b.route_nets(config=RouteConfig.from_board_rules(b.rules), clear_unlocked=True)
 pcb_router.route_board(board, rules, pour_nets=("GND",), clear_unlocked=True)
 ```

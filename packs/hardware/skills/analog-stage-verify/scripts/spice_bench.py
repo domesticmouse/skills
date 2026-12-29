@@ -27,17 +27,18 @@ import math
 import re
 import subprocess
 import sys
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
-import _hw_path  # noqa: E402, F401
-from kicad_hw import sexp, toolchain  # noqa: E402
-from stage_audit import AuditFinding, AuditReport, parse_eng_value  # noqa: E402
+import _hw_path  # noqa: F401
+from kicad_hw import sexp, toolchain
+from stage_audit import AuditFinding, AuditReport, parse_eng_value
 
 # ---------------------------------------------------------------------------
 # Canonical Model Fidelity tiers (GLOSSARY.md)
@@ -90,7 +91,7 @@ class SchPart:
 
     ref: str
     value_raw: str
-    numeric: Optional[float]
+    numeric: float | None
     spice_value: str
     mpn: str
     footprint: str
@@ -206,20 +207,132 @@ def load_sch_values(sch_path: Path | str) -> SchValues:
 # ---------------------------------------------------------------------------
 
 DIODE_MODEL_TABLE: dict[str, dict[str, Any]] = {
-    "1N4148": {"Is": 2.52e-9, "N": 1.752, "Rs": 0.568, "Cjo": 4e-12, "Bv": 100.0, "Ibv": 100e-6, "ir_ua": 0.025},
-    "BAV199": {"Is": 1.0e-12, "N": 1.10, "Rs": 1.0, "Cjo": 2e-12, "Bv": 70.0, "Ibv": 1e-6, "ir_ua": 0.005},
-    "BAV99": {"Is": 2.52e-9, "N": 1.75, "Rs": 0.6, "Cjo": 1.5e-12, "Bv": 75.0, "Ibv": 100e-6, "ir_ua": 0.025},
-    "BAT54": {"Is": 1.0e-7, "N": 1.05, "Rs": 2.0, "Cjo": 10e-12, "Bv": 30.0, "Ibv": 100e-6, "ir_ua": 0.5},
-    "B5819": {"Is": 3.17e-5, "N": 1.05, "Rs": 0.08, "Cjo": 110e-12, "Bv": 40.0, "Ibv": 1e-3, "ir_ua": 500.0},
-    "1N5819": {"Is": 3.17e-5, "N": 1.05, "Rs": 0.08, "Cjo": 110e-12, "Bv": 40.0, "Ibv": 1e-3, "ir_ua": 500.0},
-    "SS14": {"Is": 2.5e-5, "N": 1.06, "Rs": 0.10, "Cjo": 110e-12, "Bv": 40.0, "Ibv": 1e-3, "ir_ua": 500.0},
-    "SS34": {"Is": 8.0e-5, "N": 1.06, "Rs": 0.04, "Cjo": 250e-12, "Bv": 40.0, "Ibv": 2e-3, "ir_ua": 1000.0},
-    "1N4007": {"Is": 7.02e-9, "N": 1.77, "Rs": 0.034, "Cjo": 30e-12, "Bv": 1000.0, "Ibv": 5e-6, "ir_ua": 5.0},
-    "204-10SURD": {"Is": 1e-20, "N": 1.80, "Rs": 8.0, "Cjo": 25e-12, "Bv": 5.0, "Ibv": 10e-6, "ir_ua": 0.01},
-    "LED_RED": {"Is": 1e-20, "N": 1.80, "Rs": 8.0, "Cjo": 25e-12, "Bv": 5.0, "Ibv": 10e-6, "ir_ua": 0.01},
-    "LED_GREEN": {"Is": 1e-22, "N": 2.00, "Rs": 10.0, "Cjo": 25e-12, "Bv": 5.0, "Ibv": 10e-6, "ir_ua": 0.01},
-    "LED_BLUE": {"Is": 1e-24, "N": 2.60, "Rs": 12.0, "Cjo": 25e-12, "Bv": 5.0, "Ibv": 10e-6, "ir_ua": 0.01},
-    "LED": {"Is": 1e-20, "N": 1.80, "Rs": 8.0, "Cjo": 25e-12, "Bv": 5.0, "Ibv": 10e-6, "ir_ua": 0.01},
+    "1N4148": {
+        "Is": 2.52e-9,
+        "N": 1.752,
+        "Rs": 0.568,
+        "Cjo": 4e-12,
+        "Bv": 100.0,
+        "Ibv": 100e-6,
+        "ir_ua": 0.025,
+    },
+    "BAV199": {
+        "Is": 1.0e-12,
+        "N": 1.10,
+        "Rs": 1.0,
+        "Cjo": 2e-12,
+        "Bv": 70.0,
+        "Ibv": 1e-6,
+        "ir_ua": 0.005,
+    },
+    "BAV99": {
+        "Is": 2.52e-9,
+        "N": 1.75,
+        "Rs": 0.6,
+        "Cjo": 1.5e-12,
+        "Bv": 75.0,
+        "Ibv": 100e-6,
+        "ir_ua": 0.025,
+    },
+    "BAT54": {
+        "Is": 1.0e-7,
+        "N": 1.05,
+        "Rs": 2.0,
+        "Cjo": 10e-12,
+        "Bv": 30.0,
+        "Ibv": 100e-6,
+        "ir_ua": 0.5,
+    },
+    "B5819": {
+        "Is": 3.17e-5,
+        "N": 1.05,
+        "Rs": 0.08,
+        "Cjo": 110e-12,
+        "Bv": 40.0,
+        "Ibv": 1e-3,
+        "ir_ua": 500.0,
+    },
+    "1N5819": {
+        "Is": 3.17e-5,
+        "N": 1.05,
+        "Rs": 0.08,
+        "Cjo": 110e-12,
+        "Bv": 40.0,
+        "Ibv": 1e-3,
+        "ir_ua": 500.0,
+    },
+    "SS14": {
+        "Is": 2.5e-5,
+        "N": 1.06,
+        "Rs": 0.10,
+        "Cjo": 110e-12,
+        "Bv": 40.0,
+        "Ibv": 1e-3,
+        "ir_ua": 500.0,
+    },
+    "SS34": {
+        "Is": 8.0e-5,
+        "N": 1.06,
+        "Rs": 0.04,
+        "Cjo": 250e-12,
+        "Bv": 40.0,
+        "Ibv": 2e-3,
+        "ir_ua": 1000.0,
+    },
+    "1N4007": {
+        "Is": 7.02e-9,
+        "N": 1.77,
+        "Rs": 0.034,
+        "Cjo": 30e-12,
+        "Bv": 1000.0,
+        "Ibv": 5e-6,
+        "ir_ua": 5.0,
+    },
+    "204-10SURD": {
+        "Is": 1e-20,
+        "N": 1.80,
+        "Rs": 8.0,
+        "Cjo": 25e-12,
+        "Bv": 5.0,
+        "Ibv": 10e-6,
+        "ir_ua": 0.01,
+    },
+    "LED_RED": {
+        "Is": 1e-20,
+        "N": 1.80,
+        "Rs": 8.0,
+        "Cjo": 25e-12,
+        "Bv": 5.0,
+        "Ibv": 10e-6,
+        "ir_ua": 0.01,
+    },
+    "LED_GREEN": {
+        "Is": 1e-22,
+        "N": 2.00,
+        "Rs": 10.0,
+        "Cjo": 25e-12,
+        "Bv": 5.0,
+        "Ibv": 10e-6,
+        "ir_ua": 0.01,
+    },
+    "LED_BLUE": {
+        "Is": 1e-24,
+        "N": 2.60,
+        "Rs": 12.0,
+        "Cjo": 25e-12,
+        "Bv": 5.0,
+        "Ibv": 10e-6,
+        "ir_ua": 0.01,
+    },
+    "LED": {
+        "Is": 1e-20,
+        "N": 1.80,
+        "Rs": 8.0,
+        "Cjo": 25e-12,
+        "Bv": 5.0,
+        "Ibv": 10e-6,
+        "ir_ua": 0.01,
+    },
 }
 
 
@@ -263,7 +376,9 @@ def _ideal_opamp_subckt(model_name: str) -> str:
     )
 
 
-def _behavioral_opamp_subckt(model_name: str, mpn: str, specs: Mapping[str, Any]) -> str:
+def _behavioral_opamp_subckt(
+    model_name: str, mpn: str, specs: Mapping[str, Any]
+) -> str:
     """Generate a single-pole, rail-clamped behavioral op-amp .subckt from specs."""
     gbw = float(specs.get("gbw_hz", 3e6))
     aol_db = float(specs.get("aol_db", 100.0))
@@ -279,10 +394,14 @@ def _behavioral_opamp_subckt(model_name: str, mpn: str, specs: Mapping[str, Any]
         swing_low = float(raw_low)
     elif raw_high is not None:
         swing_high = float(raw_high)
-        swing_low = float(specs["swing_v"]) if specs.get("swing_v") is not None else swing_high
+        swing_low = (
+            float(specs["swing_v"]) if specs.get("swing_v") is not None else swing_high
+        )
     elif raw_low is not None:
         swing_low = float(raw_low)
-        swing_high = float(specs["swing_v"]) if specs.get("swing_v") is not None else swing_low
+        swing_high = (
+            float(specs["swing_v"]) if specs.get("swing_v") is not None else swing_low
+        )
     else:
         swing_high = default_swing
         swing_low = default_swing
@@ -292,7 +411,9 @@ def _behavioral_opamp_subckt(model_name: str, mpn: str, specs: Mapping[str, Any]
     r_pole = max(1e6, aol * 20.0)
     c_pole = 1.0 / (2.0 * math.pi * f_pole * r_pole)
     clamp_n = 0.2 if rro else 0.5
-    vos_line = f"Vos inp inp_os DC {vos_mv * 1e-3:.6g}" if vos_mv != 0.0 else "* Vos = 0"
+    vos_line = (
+        f"Vos inp inp_os DC {vos_mv * 1e-3:.6g}" if vos_mv != 0.0 else "* Vos = 0"
+    )
     inp_node = "inp_os" if vos_mv != 0.0 else "inp"
     if math.isclose(swing_high, swing_low, rel_tol=1e-6, abs_tol=1e-9):
         swing_desc = f"swing={swing_high:.3g}V"
@@ -301,7 +422,7 @@ def _behavioral_opamp_subckt(model_name: str, mpn: str, specs: Mapping[str, Any]
 
     return (
         f".subckt {model_name} inp inn out vcc vee\n"
-        f"* Behavioral op-amp for {mpn} (GBW={gbw/1e6:.2g}MHz, Aol={aol_db:.0f}dB, {swing_desc})\n"
+        f"* Behavioral op-amp for {mpn} (GBW={gbw / 1e6:.2g}MHz, Aol={aol_db:.0f}dB, {swing_desc})\n"
         f"Rin inp inn {rin:.4g}\n"
         f"{vos_line}\n"
         f"E1 int 0 {inp_node} inn {aol:.0f}\n"
@@ -319,7 +440,7 @@ def _behavioral_opamp_subckt(model_name: str, mpn: str, specs: Mapping[str, Any]
     )
 
 
-def _lookup_kicad_happy_opamp(mpn: str) -> Optional[dict[str, Any]]:
+def _lookup_kicad_happy_opamp(mpn: str) -> dict[str, Any] | None:
     """Reuse kicad-happy's ``spice_part_library.py`` when installed."""
     lib_path = toolchain.find_kicad_happy_script("spice", "spice_part_library.py")
     if lib_path is None:
@@ -331,16 +452,22 @@ def _lookup_kicad_happy_opamp(mpn: str) -> Optional[dict[str, Any]]:
         import spice_part_library  # type: ignore
 
         result = spice_part_library.lookup_part_specs(mpn, "opamp")
-        if isinstance(result, tuple) and len(result) == 2 and isinstance(result[0], dict):
+        if (
+            isinstance(result, tuple)
+            and len(result) == 2
+            and isinstance(result[0], dict)
+        ):
             return result[0]
         if isinstance(result, dict):
             return result
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None
     return None
 
 
-def _lookup_project_spice_model(project_dir: Path, mpn: str) -> Optional[tuple[str, str, str]]:
+def _lookup_project_spice_model(
+    project_dir: Path, mpn: str
+) -> tuple[str, str, str] | None:
     """Check ``<project_dir>/spice/models/`` for a vendor macromodel or cached .sub/.lib."""
     models_dir = project_dir / "spice" / "models"
     if not models_dir.is_dir():
@@ -364,14 +491,78 @@ def _lookup_project_spice_model(project_dir: Path, mpn: str) -> Optional[tuple[s
 _MIN_MPN_PREFIX_LEN = 4
 
 _DIODE_TYPE_DEFAULTS: dict[str, dict[str, float]] = {
-    "schottky": {"N": 1.05, "Rs": 0.08, "Cjo": 100e-12, "Bv": 40.0, "Ibv": 1e-3, "default_if": 1.0, "default_vf": 0.45},
-    "rectifier": {"N": 1.75, "Rs": 0.05, "Cjo": 30e-12, "Bv": 100.0, "Ibv": 5e-6, "default_if": 1.0, "default_vf": 0.90},
-    "bridge": {"N": 1.75, "Rs": 0.05, "Cjo": 30e-12, "Bv": 100.0, "Ibv": 5e-6, "default_if": 1.0, "default_vf": 0.90},
-    "zener": {"N": 1.50, "Rs": 0.50, "Cjo": 50e-12, "Bv": 5.1, "Ibv": 5e-3, "default_if": 0.01, "default_vf": 0.80},
-    "tvs": {"N": 1.50, "Rs": 0.50, "Cjo": 50e-12, "Bv": 15.0, "Ibv": 1e-3, "default_if": 0.01, "default_vf": 0.80},
-    "signal": {"N": 1.75, "Rs": 0.60, "Cjo": 4e-12, "Bv": 75.0, "Ibv": 100e-6, "default_if": 0.01, "default_vf": 0.70},
-    "switching": {"N": 1.75, "Rs": 0.60, "Cjo": 4e-12, "Bv": 75.0, "Ibv": 100e-6, "default_if": 0.01, "default_vf": 0.70},
-    "varicap": {"N": 1.75, "Rs": 0.60, "Cjo": 20e-12, "Bv": 30.0, "Ibv": 10e-6, "default_if": 0.01, "default_vf": 0.70},
+    "schottky": {
+        "N": 1.05,
+        "Rs": 0.08,
+        "Cjo": 100e-12,
+        "Bv": 40.0,
+        "Ibv": 1e-3,
+        "default_if": 1.0,
+        "default_vf": 0.45,
+    },
+    "rectifier": {
+        "N": 1.75,
+        "Rs": 0.05,
+        "Cjo": 30e-12,
+        "Bv": 100.0,
+        "Ibv": 5e-6,
+        "default_if": 1.0,
+        "default_vf": 0.90,
+    },
+    "bridge": {
+        "N": 1.75,
+        "Rs": 0.05,
+        "Cjo": 30e-12,
+        "Bv": 100.0,
+        "Ibv": 5e-6,
+        "default_if": 1.0,
+        "default_vf": 0.90,
+    },
+    "zener": {
+        "N": 1.50,
+        "Rs": 0.50,
+        "Cjo": 50e-12,
+        "Bv": 5.1,
+        "Ibv": 5e-3,
+        "default_if": 0.01,
+        "default_vf": 0.80,
+    },
+    "tvs": {
+        "N": 1.50,
+        "Rs": 0.50,
+        "Cjo": 50e-12,
+        "Bv": 15.0,
+        "Ibv": 1e-3,
+        "default_if": 0.01,
+        "default_vf": 0.80,
+    },
+    "signal": {
+        "N": 1.75,
+        "Rs": 0.60,
+        "Cjo": 4e-12,
+        "Bv": 75.0,
+        "Ibv": 100e-6,
+        "default_if": 0.01,
+        "default_vf": 0.70,
+    },
+    "switching": {
+        "N": 1.75,
+        "Rs": 0.60,
+        "Cjo": 4e-12,
+        "Bv": 75.0,
+        "Ibv": 100e-6,
+        "default_if": 0.01,
+        "default_vf": 0.70,
+    },
+    "varicap": {
+        "N": 1.75,
+        "Rs": 0.60,
+        "Cjo": 20e-12,
+        "Bv": 30.0,
+        "Ibv": 10e-6,
+        "default_if": 0.01,
+        "default_vf": 0.70,
+    },
 }
 
 _COND_IF_RE = re.compile(
@@ -384,7 +575,7 @@ def _norm_mpn(text: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", text.upper())
 
 
-def _mpn_match_score(query_norm: str, cand_norm: str) -> Optional[tuple[int, int]]:
+def _mpn_match_score(query_norm: str, cand_norm: str) -> tuple[int, int] | None:
     """Return ``(tier, overlap_len)`` if *query_norm* matches *cand_norm*, else ``None``.
 
     Tiers (higher is preferred):
@@ -410,7 +601,7 @@ def _extract_spec_entry(
     entries: Any,
     *,
     prefer: Sequence[str] = ("typ", "max", "min"),
-) -> tuple[Optional[float], Optional[str]]:
+) -> tuple[float | None, str | None]:
     """Extract ``(numeric_value, condition)`` from a v1.4 canonical SI ``SpecValue[]`` array."""
     if entries is None:
         return None, None
@@ -443,12 +634,12 @@ def _extract_spec_value(
     entries: Any,
     *,
     prefer: Sequence[str] = ("typ", "max", "min"),
-) -> Optional[float]:
+) -> float | None:
     val, _ = _extract_spec_entry(entries, prefer=prefer)
     return val
 
 
-def _parse_condition_current_a(condition: Optional[str]) -> Optional[float]:
+def _parse_condition_current_a(condition: str | None) -> float | None:
     if not condition:
         return None
     m = _COND_IF_RE.search(condition)
@@ -460,7 +651,7 @@ def _parse_condition_current_a(condition: Optional[str]) -> Optional[float]:
     return val * scale
 
 
-def _parse_extracted_opamp_specs(extracted: Mapping[str, Any]) -> Optional[dict[str, Any]]:
+def _parse_extracted_opamp_specs(extracted: Mapping[str, Any]) -> dict[str, Any] | None:
     """Parse op-amp specs from kicad-happy v1.4 ``data['opamp']`` or legacy flat dicts."""
     opamp = extracted.get("opamp")
     if isinstance(opamp, dict):
@@ -474,19 +665,35 @@ def _parse_extracted_opamp_specs(extracted: Mapping[str, Any]) -> Optional[dict[
                 if topology in ("jfet_input", "cmos_input", "rail_to_rail_io")
                 else 2e6
             )
-        if isinstance(opamp.get("channels"), int) and not isinstance(opamp.get("channels"), bool):
+        if isinstance(opamp.get("channels"), int) and not isinstance(
+            opamp.get("channels"), bool
+        ):
             specs["channels"] = opamp["channels"]
 
         gbw_hz = _extract_spec_value(opamp.get("gbw"), prefer=("typ", "min", "max"))
-        slew_vs = _extract_spec_value(opamp.get("slew_rate"), prefer=("typ", "min", "max"))
+        slew_vs = _extract_spec_value(
+            opamp.get("slew_rate"), prefer=("typ", "min", "max")
+        )
         vos_v = _extract_spec_value(opamp.get("vos"), prefer=("typ", "max", "min"))
-        swing_high_v = _extract_spec_value(opamp.get("vout_swing_high"), prefer=("typ", "max", "min"))
-        swing_low_v = _extract_spec_value(opamp.get("vout_swing_low"), prefer=("typ", "max", "min"))
-        iq_a = _extract_spec_value(opamp.get("iq_per_amp"), prefer=("typ", "max", "min"))
+        swing_high_v = _extract_spec_value(
+            opamp.get("vout_swing_high"), prefer=("typ", "max", "min")
+        )
+        swing_low_v = _extract_spec_value(
+            opamp.get("vout_swing_low"), prefer=("typ", "max", "min")
+        )
+        iq_a = _extract_spec_value(
+            opamp.get("iq_per_amp"), prefer=("typ", "max", "min")
+        )
         ib_a = _extract_spec_value(opamp.get("ib"), prefer=("typ", "max", "min"))
-        vsup_min = _extract_spec_value(opamp.get("vsupply_range"), prefer=("min", "typ"))
-        vsup_max = _extract_spec_value(opamp.get("vsupply_range"), prefer=("max", "typ"))
-        isc_a = _extract_spec_value(opamp.get("output_drive_current"), prefer=("typ", "max", "min"))
+        vsup_min = _extract_spec_value(
+            opamp.get("vsupply_range"), prefer=("min", "typ")
+        )
+        vsup_max = _extract_spec_value(
+            opamp.get("vsupply_range"), prefer=("max", "typ")
+        )
+        isc_a = _extract_spec_value(
+            opamp.get("output_drive_current"), prefer=("typ", "max", "min")
+        )
 
         if all(v is None for v in (gbw_hz, slew_vs, swing_high_v, swing_low_v, vos_v)):
             return None
@@ -520,13 +727,21 @@ def _parse_extracted_opamp_specs(extracted: Mapping[str, Any]) -> Optional[dict[
     ec = extracted.get("electrical_characteristics", extracted)
     if isinstance(ec, dict) and any(
         k in ec
-        for k in ("gbw_hz", "aol_db", "slew_vus", "swing_v", "swing_high_v", "swing_low_v", "vos_mv")
+        for k in (
+            "gbw_hz",
+            "aol_db",
+            "slew_vus",
+            "swing_v",
+            "swing_high_v",
+            "swing_low_v",
+            "vos_mv",
+        )
     ):
         return dict(ec)
     return None
 
 
-def _parse_extracted_diode_specs(extracted: Mapping[str, Any]) -> Optional[dict[str, Any]]:
+def _parse_extracted_diode_specs(extracted: Mapping[str, Any]) -> dict[str, Any] | None:
     """Parse diode/LED specs from kicad-happy v1.4 ``data['diode']`` into SPICE parameters."""
     diode = extracted.get("diode")
     if not isinstance(diode, dict):
@@ -535,7 +750,9 @@ def _parse_extracted_diode_specs(extracted: Mapping[str, Any]) -> Optional[dict[
     diode_type = str(diode.get("diode_type") or "signal").strip().lower()
     vf_v, vf_cond = _extract_spec_entry(diode.get("vf"), prefer=("typ", "max", "min"))
     vz_v = _extract_spec_value(diode.get("vz"), prefer=("typ", "max", "min"))
-    vbr_v = _extract_spec_value(diode.get("breakdown_voltage"), prefer=("typ", "min", "max"))
+    vbr_v = _extract_spec_value(
+        diode.get("breakdown_voltage"), prefer=("typ", "min", "max")
+    )
     vr_max_v = _extract_spec_value(diode.get("vr_max"), prefer=("max", "typ", "min"))
     ir_a = _extract_spec_value(diode.get("ir"), prefer=("typ", "max", "min"))
     cd_f = _extract_spec_value(diode.get("cd"), prefer=("typ", "max", "min"))
@@ -605,7 +822,7 @@ def _behavioral_diode_model(model_name: str, specs: Mapping[str, Any]) -> str:
     return f".model {model_name} D({' '.join(parts)})\n"
 
 
-def _lookup_datasheet_extraction(project_dir: Path, mpn: str) -> Optional[dict[str, Any]]:
+def _lookup_datasheet_extraction(project_dir: Path, mpn: str) -> dict[str, Any] | None:
     """Check ``<project_dir>/datasheets/extracted/`` for a structured Spec Extraction JSON.
 
     Skips ``*.plan.json`` planner files, matches against ``source.mpn`` as well as
@@ -619,8 +836,8 @@ def _lookup_datasheet_extraction(project_dir: Path, mpn: str) -> Optional[dict[s
     if not norm:
         return None
 
-    best_score: Optional[tuple[int, int]] = None
-    best_data: Optional[dict[str, Any]] = None
+    best_score: tuple[int, int] | None = None
+    best_data: dict[str, Any] | None = None
 
     for jf in sorted(ext_dir.glob("*.json")):
         if jf.name.endswith(".plan.json"):
@@ -637,7 +854,7 @@ def _lookup_datasheet_extraction(project_dir: Path, mpn: str) -> Optional[dict[s
         if isinstance(source_block, dict) and isinstance(source_block.get("mpn"), str):
             candidates.append(_norm_mpn(source_block["mpn"]))
 
-        file_best: Optional[tuple[int, int]] = None
+        file_best: tuple[int, int] | None = None
         for cand in candidates:
             score = _mpn_match_score(norm, cand)
             if score is not None and (file_best is None or score > file_best):
@@ -935,9 +1152,9 @@ _UIC_DIAGNOSTIC_WARNING = (
 )
 
 
-def parse_ngspice_meas(log_text: str) -> dict[str, Optional[float]]:
+def parse_ngspice_meas(log_text: str) -> dict[str, float | None]:
     """Parse ``.meas`` output lines from ngspice stdout/log text."""
-    results: dict[str, Optional[float]] = {}
+    results: dict[str, float | None] = {}
     for line in log_text.splitlines():
         m = _MEAS_RE.match(line)
         if not m:
@@ -961,7 +1178,7 @@ class CaseResult:
     name: str
     stimulus: str
     status: str  # "pass", "warn", "fail", "skipped"
-    measurements: dict[str, Optional[float]] = field(default_factory=dict)
+    measurements: dict[str, float | None] = field(default_factory=dict)
     checks: list[dict[str, Any]] = field(default_factory=list)
     cir_path: str = ""
     log_path: str = ""
@@ -974,7 +1191,9 @@ class CaseResult:
 
 def default_output_dir(project_dir: Path | str | None = None) -> Path:
     """Return default ``<project>/analysis/analog_verify`` output directory."""
-    base = Path(project_dir).resolve() if project_dir is not None else Path.cwd().resolve()
+    base = (
+        Path(project_dir).resolve() if project_dir is not None else Path.cwd().resolve()
+    )
     return base / "analysis" / "analog_verify"
 
 
@@ -1013,6 +1232,7 @@ def run_ngspice_case(
     try:
         proc = subprocess.run(
             [str(ngspice), "-b", "-o", str(log_path), str(cir_path)],
+            check=False,
             capture_output=True,
             text=True,
             timeout=timeout_s,
@@ -1032,7 +1252,11 @@ def run_ngspice_case(
             warnings=warnings,
         )
 
-    log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.is_file() else ""
+    log_text = (
+        log_path.read_text(encoding="utf-8", errors="replace")
+        if log_path.is_file()
+        else ""
+    )
     combined = log_text + "\n" + proc.stdout
     combined_with_err = combined + "\n" + proc.stderr
     measurements = parse_ngspice_meas(combined)
@@ -1040,7 +1264,9 @@ def run_ngspice_case(
 
     if proc.returncode != 0 or nonconvergent:
         if proc.returncode != 0:
-            err_detail = proc.stderr.strip() or f"ngspice exited with code {proc.returncode}"
+            err_detail = (
+                proc.stderr.strip() or f"ngspice exited with code {proc.returncode}"
+            )
         else:
             err_detail = "ngspice transient simulation did not converge"
         warnings = [_UIC_DIAGNOSTIC_WARNING] if has_uic else []
@@ -1119,7 +1345,9 @@ def render_markdown_report(
         for note in headroom_notes:
             lines.append(f"- {note}")
     else:
-        lines.append("- Pending headroom, common-mode ($V_{CM}$), differential ($V_{ID}$), and offset budget notes.")
+        lines.append(
+            "- Pending headroom, common-mode ($V_{CM}$), differential ($V_{ID}$), and offset budget notes."
+        )
     lines.append("")
 
     # Section 3

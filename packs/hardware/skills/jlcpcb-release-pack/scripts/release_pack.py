@@ -18,7 +18,7 @@ import sys
 import zipfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -446,7 +446,7 @@ def evaluate_visual_qa_group(
 
 def _find_python310() -> str | None:
     """Return a Python 3.10+ executable path for invoking kicad-happy scripts."""
-    if sys.version_info >= (3, 10):
+    if tuple(sys.version_info[:2]) >= (3, 10):
         return sys.executable
     for cand in (
         "python3",
@@ -1646,7 +1646,9 @@ def run_release_pack(
         "pcb_path": str(pcb),
         "sch_path": str(sch) if sch else None,
         "out_dir": str(target_dir),
-        "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "timestamp_utc": datetime.now(timezone(timedelta(0))).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
         "copper_layers": inspection.copper_layer_count,
         "fab_preset": resolved_preset,
         "assembly_mode": plan.assembly_mode,

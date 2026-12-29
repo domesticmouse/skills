@@ -18,17 +18,17 @@ import hashlib
 import json
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
-import _hw_path  # noqa: E402, F401
-from kicad_hw import toolchain  # noqa: E402
-import sch_lint  # noqa: E402
-
+import _hw_path  # noqa: F401
+import sch_lint
+from kicad_hw import toolchain
 
 LIBRARY_ERC_WARNING_TYPES = frozenset(
     {"lib_symbol_issues", "lib_symbol_mismatch", "footprint_link_issues"}
@@ -101,19 +101,17 @@ def _parse_erc_json(erc_path: Path) -> dict[str, Any]:
 def run_sch_check(
     schematic: Path | str,
     *,
-    run_script: Optional[Path | str] = None,
+    run_script: Path | str | None = None,
     strict: bool = False,
     strict_bom: bool = False,
     export_svg: bool = False,
     generate_crops: bool = True,
-    out_dir: Optional[Path | str] = None,
+    out_dir: Path | str | None = None,
 ) -> dict[str, Any]:
     """Execute the full schematic Inner-Loop Check and return a structured result dict."""
     sch_path = Path(schematic).resolve()
     target_dir = (
-        Path(out_dir).resolve()
-        if out_dir is not None
-        else default_out_dir(sch_path)
+        Path(out_dir).resolve() if out_dir is not None else default_out_dir(sch_path)
     )
     target_dir.mkdir(parents=True, exist_ok=True)
     _prune_stale_renders(target_dir)
@@ -135,6 +133,7 @@ def run_sch_check(
         script_path = Path(run_script).resolve()
         proc = subprocess.run(
             [sys.executable, str(script_path)],
+            check=False,
             capture_output=True,
             text=True,
         )
@@ -182,7 +181,9 @@ def run_sch_check(
             "warning_count": 0,
             "electrical_warning_count": 0,
             "library_warning_count": 0,
-            "errors": [{"type": "cli_error", "description": erc_res.stderr or erc_res.stdout}],
+            "errors": [
+                {"type": "cli_error", "description": erc_res.stderr or erc_res.stdout}
+            ],
             "warnings": [],
             "electrical_warnings": [],
             "library_warnings": [],
@@ -223,7 +224,7 @@ def run_sch_check(
     if generate_crops:
         try:
             toolchain.add_skill_scripts("kicad-visual-qa")
-            import visual_qa  # noqa: E402
+            import visual_qa
 
             crops_dir = target_dir / "crops"
             vqa_args = visual_qa.CliArgs(
@@ -254,7 +255,7 @@ def run_sch_check(
     return result
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Single-command KiCad 10 schematic Inner-Loop Check (run, lint, ERC, PDF/SVG)."
     )
@@ -291,7 +292,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         default=None,
         help="Output directory for ERC JSON, PDF, crops, and optional SVG (default: /tmp/kicad-sch-check/<stem>-<sha8>)",
     )
-    parser.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON output")
+    parser.add_argument(
+        "--json", action="store_true", dest="as_json", help="Emit JSON output"
+    )
     args = parser.parse_args(argv)
 
     res = run_sch_check(
@@ -327,7 +330,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         )
         for e in lint_d.get("errors", []):
             print(f"  LINT ERROR [{e['code']}] {e['message']}")
-        ew_count = erc_d.get("electrical_warning_count", erc_d.get("warning_count", "?"))
+        ew_count = erc_d.get(
+            "electrical_warning_count", erc_d.get("warning_count", "?")
+        )
         lw_count = erc_d.get("library_warning_count", 0)
         print(
             f"ERC:  {erc_d.get('error_count', '?')} errors, "

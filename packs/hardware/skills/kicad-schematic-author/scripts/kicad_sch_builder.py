@@ -18,26 +18,26 @@ CLI:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
 import datetime
 import json
-import math
 import os
 import re
 import sys
 import uuid
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Optional, Sequence, Tuple
+from typing import Any
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
-import _hw_path  # noqa: E402, F401
-
-from kicad_hw import fab_presets, sexp  # noqa: E402
-import sch_lint  # noqa: E402
+import _hw_path  # noqa: F401
+import sch_lint
+from kicad_hw import fab_presets, sexp
 
 GRID_MM = 1.27
 VALID_FEEDER_CLASSES = ("basic", "preferred", "extended", "unknown")
@@ -49,7 +49,7 @@ _UNIT_SUBSYM_RE = re.compile(r"_(\d+)_(\d+)$")
 _ENV_VAR_RE = re.compile(r"\$\{([^}]+)\}")
 
 # In-process cache: (resolved_path_str, mtime_ns) -> dict[sym_name, sym_ast]
-_LIB_CACHE: dict[Tuple[str, int], dict[str, list[Any]]] = {}
+_LIB_CACHE: dict[tuple[str, int], dict[str, list[Any]]] = {}
 
 
 class SchematicLintError(RuntimeError):
@@ -114,7 +114,7 @@ class SymbolDef:
     lib_id: str
     lib_name: str
     sym_name: str
-    extends: Optional[str]
+    extends: str | None
     is_power: bool
     units: list[int]
     pins_by_unit: dict[int, list[PinInfo]]
@@ -128,9 +128,11 @@ class SymbolDef:
             result.extend(self.pins_by_unit.get(unit, []))
         return result
 
-    def body_bbox(self, unit: int = 1) -> Optional[BBox]:
+    def body_bbox(self, unit: int = 1) -> BBox | None:
         """Return merged graphical body bounding box for *unit* (unit 0 + *unit*)."""
-        boxes = [b for u in (0, unit) if (b := self.body_bbox_by_unit.get(u)) is not None]
+        boxes = [
+            b for u in (0, unit) if (b := self.body_bbox_by_unit.get(u)) is not None
+        ]
         if not boxes:
             return None
         return BBox(
@@ -193,12 +195,12 @@ class PlacedSymbol:
     x: float
     y: float
     rot: float
-    mirror: Optional[str]
+    mirror: str | None
     uuid: str
-    pins: dict[str, Tuple[float, float]]
-    pins_by_name: dict[str, list[Tuple[float, float]]]
+    pins: dict[str, tuple[float, float]]
+    pins_by_name: dict[str, list[tuple[float, float]]]
 
-    def pin(self, key: str | int) -> Tuple[float, float]:
+    def pin(self, key: str | int) -> tuple[float, float]:
         """Return world ``(x, y)`` coordinates for pin number or unique pin name."""
         k = str(key)
         if k in self.pins:
@@ -226,10 +228,12 @@ def pin_world(
     pin_x: float,
     pin_y: float,
     rot: float = 0.0,
-    mirror: Optional[str] = None,
-) -> Tuple[float, float]:
+    mirror: str | None = None,
+) -> tuple[float, float]:
     """Canonical KiCad Y-inverted transform from symbol-local (Y-up) to schematic (Y-down)."""
-    return sch_lint.transform_sym_point(sym_x, sym_y, pin_x, pin_y, rot=rot, mirror=mirror)
+    return sch_lint.transform_sym_point(
+        sym_x, sym_y, pin_x, pin_y, rot=rot, mirror=mirror
+    )
 
 
 def _default_os_symbol_dirs() -> list[Path]:
@@ -241,8 +245,10 @@ def _default_os_symbol_dirs() -> list[Path]:
     return dirs
 
 
-def _expand_kicad_uri(uri: str, project_dir: Optional[Path]) -> Path:
-    os_default = str(MACOS_SYMBOL_DIR if MACOS_SYMBOL_DIR.is_dir() else LINUX_SYMBOL_DIR)
+def _expand_kicad_uri(uri: str, project_dir: Path | None) -> Path:
+    os_default = str(
+        MACOS_SYMBOL_DIR if MACOS_SYMBOL_DIR.is_dir() else LINUX_SYMBOL_DIR
+    )
 
     def _repl(match: re.Match[str]) -> str:
         var = match.group(1)
@@ -250,7 +256,12 @@ def _expand_kicad_uri(uri: str, project_dir: Optional[Path]) -> Path:
             return str(project_dir)
         if var in os.environ:
             return os.environ[var]
-        if var in ("KICAD10_SYMBOL_DIR", "KICAD9_SYMBOL_DIR", "KICAD8_SYMBOL_DIR", "KICAD_SYMBOL_DIR"):
+        if var in (
+            "KICAD10_SYMBOL_DIR",
+            "KICAD9_SYMBOL_DIR",
+            "KICAD8_SYMBOL_DIR",
+            "KICAD_SYMBOL_DIR",
+        ):
             return os.environ.get("KICAD_SYMBOL_DIR", os_default)
         return match.group(0)
 
@@ -282,7 +293,7 @@ def resolve_symbol_library(
     lib_name: str,
     *,
     project_dir: Path | str | None = None,
-    symbol_dirs: Optional[Sequence[Path | str]] = None,
+    symbol_dirs: Sequence[Path | str] | None = None,
 ) -> Path:
     """Resolve ``<lib_name>.kicad_sym`` via project ``sym-lib-table`` -> ``KICAD_SYMBOL_DIR`` -> OS default."""
     # 1. Project sym-lib-table
@@ -333,8 +344,8 @@ def _flatten_symbol_ast(
     sym_name: str,
     lib_name: str,
     lib_syms: dict[str, list[Any]],
-    _visited: Optional[set[str]] = None,
-) -> Tuple[list[Any], Optional[str]]:
+    _visited: set[str] | None = None,
+) -> tuple[list[Any], str | None]:
     """Flatten ``(extends "Parent")`` inheritance into a standalone ``lib_symbols`` AST."""
     if sym_name not in lib_syms:
         raise KeyError(f"Symbol '{sym_name}' not found in library '{lib_name}'")
@@ -410,19 +421,21 @@ def inspect_symbol(
     lib_id: str,
     *,
     project_dir: Path | str | None = None,
-    symbol_dirs: Optional[Sequence[Path | str]] = None,
+    symbol_dirs: Sequence[Path | str] | None = None,
 ) -> SymbolDef:
     """Dynamically parse a KiCad ``.kicad_sym`` symbol, resolving ``(extends)`` and unit geometry."""
     if ":" not in lib_id:
         raise ValueError(f"Expected 'Library:Symbol' format, got {lib_id!r}")
     lib_name, sym_name = lib_id.split(":", 1)
-    lib_path = resolve_symbol_library(lib_name, project_dir=project_dir, symbol_dirs=symbol_dirs)
+    lib_path = resolve_symbol_library(
+        lib_name, project_dir=project_dir, symbol_dirs=symbol_dirs
+    )
     lib_syms = _load_library_symbols(lib_path)
     flat_ast, extends_name = _flatten_symbol_ast(sym_name, lib_name, lib_syms)
 
     is_power = sexp.find_first(flat_ast, "power") is not None
     pins_by_unit: dict[int, list[PinInfo]] = {}
-    pts_by_unit: dict[int, list[Tuple[float, float]]] = {}
+    pts_by_unit: dict[int, list[tuple[float, float]]] = {}
     unit_nums: set[int] = set()
 
     for sub in sexp.find_all(flat_ast, "symbol"):
@@ -445,7 +458,11 @@ def inspect_symbol(
             py = sexp.as_float(at_node[2], 0.0) or 0.0
             pangle = sexp.as_float(at_node[3], 0.0) if len(at_node) >= 4 else 0.0
             plen = sexp.as_float(sexp.atom(pin, "length"), 0.0) or 0.0
-            etype = str(pin[1]) if len(pin) >= 2 and not isinstance(pin[1], list) else "unspecified"
+            etype = (
+                str(pin[1])
+                if len(pin) >= 2 and not isinstance(pin[1], list)
+                else "unspecified"
+            )
             name_node = sexp.find_first(pin, "name")
             num_node = sexp.find_first(pin, "number")
             pname = str(name_node[1]) if name_node and len(name_node) >= 2 else "~"
@@ -519,8 +536,8 @@ def _world_body_bounds(
     sym_def: SymbolDef,
     unit: int,
     rot: float,
-    mirror: Optional[str],
-) -> Tuple[float, float, float, float]:
+    mirror: str | None,
+) -> tuple[float, float, float, float]:
     """Return schematic-space body bounds relative to symbol origin (dx_min, dy_min, dx_max, dy_max)."""
     bb = sym_def.body_bbox(unit)
     if bb is None:
@@ -542,18 +559,18 @@ def compute_label_placements(
     x: float,
     y: float,
     rot: float = 0.0,
-    mirror: Optional[str] = None,
+    mirror: str | None = None,
     *,
-    label_side: Optional[str] = None,
-    ref_offset: Optional[Tuple[float, float]] = None,
-    val_offset: Optional[Tuple[float, float]] = None,
+    label_side: str | None = None,
+    ref_offset: tuple[float, float] | None = None,
+    val_offset: tuple[float, float] | None = None,
 ) -> dict[str, Any]:
     """Compute orientation-aware Reference & Value coordinates, justifications, and visibility."""
     bmin_x, bmin_y, bmax_x, bmax_y = _world_body_bounds(sym_def, unit, rot, mirror)
     body_pad = 1.905
     line_gap = 2.54
     half_gap = line_gap / 2.0
-    norm_rot = int(round(rot)) % 360
+    norm_rot = round(rot) % 360
     prop_rot = 270.0 if norm_rot == 90 else (90.0 if norm_rot == 270 else 0.0)
 
     if sym_def.is_power:
@@ -642,7 +659,7 @@ def compute_label_placements(
     }
 
 
-def _normalize_justify_tokens(*tokens: Optional[str]) -> list[str]:
+def _normalize_justify_tokens(*tokens: str | None) -> list[str]:
     """Return valid KiCad 10 ``(justify ...)`` tokens, stripping invalid ``center``."""
     out: list[str] = []
     for raw in tokens:
@@ -660,7 +677,7 @@ def _make_effects_node(
     size: float = 1.27,
     bold: bool = False,
     hide: bool = False,
-    justify: Sequence[Optional[str]] = (),
+    justify: Sequence[str | None] = (),
 ) -> list[Any]:
     """Build a KiCad 10 ``(effects ...)`` S-expression node."""
     font: list[Any] = [sexp.Symbol("font"), [sexp.Symbol("size"), size, size]]
@@ -683,7 +700,7 @@ def _make_property_node(
     *,
     rot: float = 0.0,
     hide: bool = False,
-    justify: Optional[str] = None,
+    justify: str | None = None,
     size: float = 1.27,
 ) -> list[Any]:
     effects = _make_effects_node(size=size, hide=hide, justify=(justify,))
@@ -738,11 +755,9 @@ def write_kicad_pro_scaffold(
         "sheets": [],
     }
     pro_path.write_text(json.dumps(base_data, indent=2) + "\n", encoding="utf-8")
-    try:
-        fab_presets.seed_kicad_pro_rules(pro_path, fab_preset)
-    except Exception:
+    with contextlib.suppress(Exception):
         # Best-effort seeding; minimal scaffold is already valid JSON
-        pass
+        fab_presets.seed_kicad_pro_rules(pro_path, fab_preset)
     return pro_path
 
 
@@ -757,11 +772,11 @@ class SchematicBuilder:
         rev: str = "1.0",
         date: str = "",
         paper: str = "A4",
-        comments: Optional[Mapping[int, str]] = None,
-        root_uuid: Optional[str] = None,
-        instance_path: Optional[str] = None,
+        comments: Mapping[int, str] | None = None,
+        root_uuid: str | None = None,
+        instance_path: str | None = None,
         project_dir: Path | str | None = None,
-        symbol_dirs: Optional[Sequence[Path | str]] = None,
+        symbol_dirs: Sequence[Path | str] | None = None,
     ) -> None:
         self.project_name = project_name
         self.title = title or project_name
@@ -803,15 +818,15 @@ class SchematicBuilder:
         y: float,
         *,
         rot: float = 0.0,
-        mirror: Optional[str] = None,
+        mirror: str | None = None,
         unit: int = 1,
-        part: Optional[PartSpec] = None,
-        label_side: Optional[str] = None,
-        ref_offset: Optional[Tuple[float, float]] = None,
-        val_offset: Optional[Tuple[float, float]] = None,
-        hide_value: Optional[bool] = None,
-        in_bom: Optional[bool] = None,
-        on_board: Optional[bool] = None,
+        part: PartSpec | None = None,
+        label_side: str | None = None,
+        ref_offset: tuple[float, float] | None = None,
+        val_offset: tuple[float, float] | None = None,
+        hide_value: bool | None = None,
+        in_bom: bool | None = None,
+        on_board: bool | None = None,
         exclude_from_sim: bool = False,
     ) -> PlacedSymbol:
         """Place a symbol instance, attach BOM/Feeder Class properties, and return pin coordinates."""
@@ -851,7 +866,10 @@ class SchematicBuilder:
         node.extend(
             [
                 [sexp.Symbol("unit"), unit],
-                [sexp.Symbol("exclude_from_sim"), sexp.Symbol("yes" if exclude_from_sim else "no")],
+                [
+                    sexp.Symbol("exclude_from_sim"),
+                    sexp.Symbol("yes" if exclude_from_sim else "no"),
+                ],
                 [sexp.Symbol("in_bom"), sexp.Symbol("yes" if eff_in_bom else "no")],
                 [sexp.Symbol("on_board"), sexp.Symbol("yes" if eff_on_board else "no")],
                 [sexp.Symbol("dnp"), sexp.Symbol("yes" if is_dnp else "no")],
@@ -893,26 +911,44 @@ class SchematicBuilder:
 
         if effective_part is not None:
             if effective_part.description:
-                node.append(_make_property_node("Description", effective_part.description, x, y, hide=True))
+                node.append(
+                    _make_property_node(
+                        "Description", effective_part.description, x, y, hide=True
+                    )
+                )
             if effective_part.mpn:
-                node.append(_make_property_node("MPN", effective_part.mpn, x, y, hide=True))
+                node.append(
+                    _make_property_node("MPN", effective_part.mpn, x, y, hide=True)
+                )
             if effective_part.manufacturer:
-                node.append(_make_property_node("Manufacturer", effective_part.manufacturer, x, y, hide=True))
+                node.append(
+                    _make_property_node(
+                        "Manufacturer", effective_part.manufacturer, x, y, hide=True
+                    )
+                )
             if effective_part.lcsc:
-                node.append(_make_property_node("LCSC", effective_part.lcsc, x, y, hide=True))
-            node.append(_make_property_node("JLCPCB_Class", effective_part.feeder_class, x, y, hide=True))
+                node.append(
+                    _make_property_node("LCSC", effective_part.lcsc, x, y, hide=True)
+                )
+            node.append(
+                _make_property_node(
+                    "JLCPCB_Class", effective_part.feeder_class, x, y, hide=True
+                )
+            )
             for k, v in effective_part.extra_properties.items():
                 node.append(_make_property_node(k, v, x, y, hide=True))
 
         # Pins & world coordinates
-        pins_map: dict[str, Tuple[float, float]] = {}
-        pins_by_name: dict[str, list[Tuple[float, float]]] = {}
+        pins_map: dict[str, tuple[float, float]] = {}
+        pins_by_name: dict[str, list[tuple[float, float]]] = {}
         for p in sym_def.pins_for_unit(unit):
             wx, wy = pin_world(x, y, p.x, p.y, rot=rot, mirror=mirror)
             pins_map[p.number] = (wx, wy)
             if p.name and p.name != "~":
                 pins_by_name.setdefault(p.name, []).append((wx, wy))
-            node.append([sexp.Symbol("pin"), p.number, [sexp.Symbol("uuid"), _new_uuid()]])
+            node.append(
+                [sexp.Symbol("pin"), p.number, [sexp.Symbol("uuid"), _new_uuid()]]
+            )
 
         node.append(
             [
@@ -952,11 +988,11 @@ class SchematicBuilder:
         y: float,
         *,
         rot: float = 0.0,
-        mirror: Optional[str] = None,
-        value: Optional[str] = None,
-        ref: Optional[str] = None,
-        label_side: Optional[str] = None,
-        hide_value: Optional[bool] = None,
+        mirror: str | None = None,
+        value: str | None = None,
+        ref: str | None = None,
+        label_side: str | None = None,
+        hide_value: bool | None = None,
     ) -> PlacedSymbol:
         """Place a power or ``PWR_FLAG`` symbol with auto-numbered hidden reference."""
         sym_name = lib_id.split(":", 1)[-1]
@@ -1003,7 +1039,7 @@ class SchematicBuilder:
             ]
         )
 
-    def add_wire_pts(self, pts: Sequence[Tuple[float, float]]) -> None:
+    def add_wire_pts(self, pts: Sequence[tuple[float, float]]) -> None:
         """Add a polyline of consecutive 2-point wire segments."""
         for i in range(len(pts) - 1):
             self.add_wire(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1])
@@ -1037,7 +1073,7 @@ class SchematicBuilder:
         y: float,
         *,
         rot: float = 0.0,
-        justify: Optional[str] = "left",
+        justify: str | None = "left",
     ) -> None:
         """Add a local net label."""
         effects = _make_effects_node(justify=(justify, "bottom"))
@@ -1059,7 +1095,7 @@ class SchematicBuilder:
         *,
         shape: str = "input",
         rot: float = 0.0,
-        justify: Optional[str] = "left",
+        justify: str | None = "left",
     ) -> None:
         """Add a global net label."""
         effects = _make_effects_node(justify=(justify,))
@@ -1071,7 +1107,9 @@ class SchematicBuilder:
                 [sexp.Symbol("at"), round(x, 4), round(y, 4), rot],
                 effects,
                 [sexp.Symbol("uuid"), _new_uuid()],
-                _make_property_node("Intersheetrefs", "${INTERSHEET_REFS}", x, y, hide=True),
+                _make_property_node(
+                    "Intersheetrefs", "${INTERSHEET_REFS}", x, y, hide=True
+                ),
             ]
         )
 
@@ -1084,7 +1122,7 @@ class SchematicBuilder:
         rot: float = 0.0,
         size: float = 1.27,
         bold: bool = False,
-        justify: Optional[str] = "left",
+        justify: str | None = "left",
     ) -> None:
         """Add a free-form schematic note."""
         effects = _make_effects_node(size=size, bold=bold, justify=(justify,))
@@ -1182,7 +1220,11 @@ class SchematicBuilder:
     ) -> sch_lint.LintReport:
         """Auto-lint and write ``.kicad_sch`` (and optionally scaffold ``.kicad_pro``)."""
         text = self.to_sexp()
-        report = sch_lint.lint_schematic_text(text, strict_bom=strict_bom) if lint else sch_lint.LintReport()
+        report = (
+            sch_lint.lint_schematic_text(text, strict_bom=strict_bom)
+            if lint
+            else sch_lint.LintReport()
+        )
         if lint and not report.ok:
             raise SchematicLintError(report)
 
@@ -1198,22 +1240,30 @@ class SchematicBuilder:
         return report
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="KiCad 10 schematic builder helper and symbol inspector."
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_insp = sub.add_parser("inspect-symbol", help="Inspect a KiCad .kicad_sym symbol definition")
-    p_insp.add_argument("lib_id", help="Symbol identifier in Library:Symbol form (e.g. Device:R)")
-    p_insp.add_argument("--project-dir", default=None, help="Project directory containing sym-lib-table")
+    p_insp = sub.add_parser(
+        "inspect-symbol", help="Inspect a KiCad .kicad_sym symbol definition"
+    )
+    p_insp.add_argument(
+        "lib_id", help="Symbol identifier in Library:Symbol form (e.g. Device:R)"
+    )
+    p_insp.add_argument(
+        "--project-dir", default=None, help="Project directory containing sym-lib-table"
+    )
     p_insp.add_argument(
         "--symbol-dir",
         action="append",
         default=None,
         help="Additional directory containing .kicad_sym files (repeatable)",
     )
-    p_insp.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON output")
+    p_insp.add_argument(
+        "--json", action="store_true", dest="as_json", help="Emit JSON output"
+    )
 
     args = parser.parse_args(argv)
     if args.command == "inspect-symbol":

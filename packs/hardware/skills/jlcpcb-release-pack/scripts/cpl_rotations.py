@@ -20,17 +20,17 @@ import io
 import json
 import re
 import sys
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any
 
 _THIS_DIR = str(Path(__file__).resolve().parent)
 if _THIS_DIR not in sys.path:
     sys.path.insert(0, _THIS_DIR)
 
-import _hw_path  # noqa: E402, F401
-from kicad_hw import sexp  # noqa: E402
-
+import _hw_path  # noqa: F401
+from kicad_hw import sexp
 
 # ---------------------------------------------------------------------------
 # Built-in Tier 2 KiCad 10 -> JLCPCB rotation offset table (degrees)
@@ -39,10 +39,24 @@ from kicad_hw import sexp  # noqa: E402
 # Ordered from most specific to most general. Each tuple: (regex, offset_deg, label)
 BUILTIN_ROTATION_RULES: tuple[tuple[re.Pattern[str], float, str], ...] = (
     # SOIC / SOP / TSSOP / SSOP / MSOP / VSOP
-    (re.compile(r"(?:^|[:_\-])(?:SOIC|SOP|HSOP|ESOP)-?\d*", re.IGNORECASE), 270.0, "SOIC-*"),
-    (re.compile(r"(?:^|[:_\-])(?:TSSOP|SSOP|MSOP|VSOP|HTSSOP)-?\d*", re.IGNORECASE), 270.0, "TSSOP-*"),
+    (
+        re.compile(r"(?:^|[:_\-])(?:SOIC|SOP|HSOP|ESOP)-?\d*", re.IGNORECASE),
+        270.0,
+        "SOIC-*",
+    ),
+    (
+        re.compile(r"(?:^|[:_\-])(?:TSSOP|SSOP|MSOP|VSOP|HTSSOP)-?\d*", re.IGNORECASE),
+        270.0,
+        "TSSOP-*",
+    ),
     # QFN / DFN / QFP / LQFP / TQFP
-    (re.compile(r"(?:^|[:_\-])(?:QFN|DFN|WQFN|VQFN|UQFN|LQFP|TQFP|QFP)-?\d*", re.IGNORECASE), 270.0, "QFN-*"),
+    (
+        re.compile(
+            r"(?:^|[:_\-])(?:QFN|DFN|WQFN|VQFN|UQFN|LQFP|TQFP|QFP)-?\d*", re.IGNORECASE
+        ),
+        270.0,
+        "QFN-*",
+    ),
     # SOT-223 before SOT-23
     (re.compile(r"(?:^|[:_\-])SOT-?223", re.IGNORECASE), 180.0, "SOT-223*"),
     (re.compile(r"(?:^|[:_\-])SOT-?23", re.IGNORECASE), 180.0, "SOT-23*"),
@@ -51,7 +65,13 @@ BUILTIN_ROTATION_RULES: tuple[tuple[re.Pattern[str], float, str], ...] = (
     # SOD diodes
     (re.compile(r"(?:^|[:_\-])SOD-?(?:123|323|523)", re.IGNORECASE), 180.0, "SOD-123*"),
     # SMA / SMB / SMC / DO-214 diodes
-    (re.compile(r"(?:^|[:_\-])(?:D_)?(?:SMA|SMB|SMC|DO-?214)(?:$|[:_\-])", re.IGNORECASE), 180.0, "SMA/SMB/SMC"),
+    (
+        re.compile(
+            r"(?:^|[:_\-])(?:D_)?(?:SMA|SMB|SMC|DO-?214)(?:$|[:_\-])", re.IGNORECASE
+        ),
+        180.0,
+        "SMA/SMB/SMC",
+    ),
     # Polarized SMD capacitors (electrolytic / tantalum)
     (
         re.compile(
@@ -62,7 +82,11 @@ BUILTIN_ROTATION_RULES: tuple[tuple[re.Pattern[str], float, str], ...] = (
         "Polarized Cap",
     ),
     # SMD LEDs
-    (re.compile(r"(?:^|[:_\-])LED_(?:SMD|0402|0603|0805|1206|PLCC)", re.IGNORECASE), 180.0, "SMD LED"),
+    (
+        re.compile(r"(?:^|[:_\-])LED_(?:SMD|0402|0603|0805|1206|PLCC)", re.IGNORECASE),
+        180.0,
+        "SMD LED",
+    ),
     (re.compile(r"^LED_SMD:", re.IGNORECASE), 180.0, "SMD LED"),
     # Standard symmetric 2-pin SMD chip passives (0201..2512)
     (
@@ -83,7 +107,9 @@ BUILTIN_ROTATION_RULES: tuple[tuple[re.Pattern[str], float, str], ...] = (
     ),
 )
 
-_POLARIZED_REF_RE = re.compile(r"^(?:D|LED|Q|U|IC|J|P|CN|CON|Y|X|CR|VR|TVS|CP)\d+", re.IGNORECASE)
+_POLARIZED_REF_RE = re.compile(
+    r"^(?:D|LED|Q|U|IC|J|P|CN|CON|Y|X|CR|VR|TVS|CP)\d+", re.IGNORECASE
+)
 _POLARIZED_FP_RE = re.compile(
     r"(?:diode|led|polar|elec|tant|sot|soic|sop|qfn|dfn|qfp|bga|conn|header|usb|jack|switch|mosfet|transistor|ic)",
     re.IGNORECASE,
@@ -106,7 +132,7 @@ class CplPart:
     mpn: str = ""
     lcsc: str = ""
     pin_count: int = 0
-    rotation_offset_prop: Optional[str] = None
+    rotation_offset_prop: str | None = None
 
 
 @dataclass(frozen=True)
@@ -184,7 +210,7 @@ def apply_rotation(kicad_rot: float, offset_deg: float, layer: str) -> float:
     return normalize_angle(float(kicad_rot) + float(offset_deg))
 
 
-def _parse_float_opt(raw: Any) -> Optional[float]:
+def _parse_float_opt(raw: Any) -> float | None:
     if raw is None:
         return None
     text = str(raw).strip()
@@ -214,7 +240,7 @@ def load_overrides_file(path: Path | str) -> dict[str, dict[str, float]]:
     return normalize_overrides(raw)
 
 
-def normalize_overrides(raw: Optional[Mapping[str, Any]]) -> dict[str, dict[str, float]]:
+def normalize_overrides(raw: Mapping[str, Any] | None) -> dict[str, dict[str, float]]:
     """Normalize an in-memory overrides dict into ``by_reference``/``by_mpn``/``by_lcsc`` maps."""
     out: dict[str, dict[str, float]] = {
         "by_reference": {},
@@ -266,12 +292,10 @@ def _is_polarized_or_multipin(part: CplPart) -> bool:
         return True
     if _POLARIZED_REF_RE.match(part.ref or ""):
         return True
-    if _POLARIZED_FP_RE.search(part.footprint or ""):
-        return True
-    return False
+    return bool(_POLARIZED_FP_RE.search(part.footprint or ""))
 
 
-def _match_tier2(footprint: str) -> Optional[tuple[float, str]]:
+def _match_tier2(footprint: str) -> tuple[float, str] | None:
     fp = (footprint or "").strip()
     if not fp:
         return None
@@ -283,7 +307,7 @@ def _match_tier2(footprint: str) -> Optional[tuple[float, str]]:
 
 def resolve_part_rotation(
     part: CplPart,
-    overrides: Optional[Mapping[str, Mapping[str, float]]] = None,
+    overrides: Mapping[str, Mapping[str, float]] | None = None,
 ) -> RotationRecord:
     """Resolve a single component's JLCPCB rotation offset using 3-tier precedence."""
     norm_ov = normalize_overrides(overrides)
@@ -398,7 +422,7 @@ def resolve_part_rotation(
 def resolve_cpl_rotations(
     parts: Sequence[CplPart],
     *,
-    overrides: Optional[Mapping[str, Any]] = None,
+    overrides: Mapping[str, Any] | None = None,
     strict: bool = False,
 ) -> RotationAuditResult:
     """Resolve rotations for *parts* and produce a :class:`RotationAuditResult`."""
@@ -442,7 +466,9 @@ def extract_pcb_part_metadata(pcb_path: Path | str) -> dict[str, dict[str, Any]]
         pad_nums: set[str] = set()
         for pad in sexp.find_all(fp, "pad"):
             pnum = str(pad[1]) if len(pad) >= 2 and not isinstance(pad[1], list) else ""
-            ptype = str(pad[2]) if len(pad) >= 3 and not isinstance(pad[2], list) else ""
+            ptype = (
+                str(pad[2]) if len(pad) >= 3 and not isinstance(pad[2], list) else ""
+            )
             if ptype != "np_thru_hole" and pnum:
                 pad_nums.add(pnum)
         meta[ref] = {
@@ -460,15 +486,17 @@ def apply_rotations_to_cpl_csv(
     cpl_in: Path | str,
     cpl_out: Path | str,
     *,
-    part_metadata: Optional[Mapping[str, Mapping[str, Any]]] = None,
-    overrides: Optional[Mapping[str, Any]] = None,
+    part_metadata: Mapping[str, Mapping[str, Any]] | None = None,
+    overrides: Mapping[str, Any] | None = None,
     strict: bool = False,
 ) -> RotationAuditResult:
     """Read a JLCPCB-format CPL CSV, apply 3-tier rotations, and write *cpl_out*."""
     in_path = Path(cpl_in)
     with in_path.open("r", encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
-        fieldnames = list(reader.fieldnames or ["Designator", "Mid X", "Mid Y", "Layer", "Rotation"])
+        fieldnames = list(
+            reader.fieldnames or ["Designator", "Mid X", "Mid Y", "Layer", "Rotation"]
+        )
         rows = list(reader)
 
     meta_map = part_metadata or {}
@@ -497,8 +525,16 @@ def apply_rotations_to_cpl_csv(
     audit = resolve_cpl_rotations(parts, overrides=overrides, strict=strict)
     rec_by_ref = {r.ref: r for r in audit.records}
 
-    rot_col = "Rotation" if "Rotation" in fieldnames else ("Rot" if "Rot" in fieldnames else "Rotation")
-    layer_col = "Layer" if "Layer" in fieldnames else ("Side" if "Side" in fieldnames else "Layer")
+    rot_col = (
+        "Rotation"
+        if "Rotation" in fieldnames
+        else ("Rot" if "Rot" in fieldnames else "Rotation")
+    )
+    layer_col = (
+        "Layer"
+        if "Layer" in fieldnames
+        else ("Side" if "Side" in fieldnames else "Layer")
+    )
     if rot_col not in fieldnames:
         fieldnames.append(rot_col)
 
@@ -549,22 +585,35 @@ def format_rotation_audit_markdown(records: Sequence[RotationRecord]) -> str:
 # ---------------------------------------------------------------------------
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="3-tier KiCad-to-JLCPCB CPL rotation offset resolver and auditor."
     )
     parser.add_argument("cpl_csv", help="Input JLCPCB-format CPL CSV file")
-    parser.add_argument("--pcb", help="Optional .kicad_pcb file for footprint/MPN/LCSC/property enrichment")
+    parser.add_argument(
+        "--pcb",
+        help="Optional .kicad_pcb file for footprint/MPN/LCSC/property enrichment",
+    )
     parser.add_argument("--overrides", help="Optional cpl-rotations.json override file")
-    parser.add_argument("--out", "-o", help="Output adjusted CPL CSV path (defaults to in-place preview only if omitted)")
-    parser.add_argument("--strict", action="store_true", help="Hard-fail on UNVERIFIED_ROTATION parts")
-    parser.add_argument("--json", action="store_true", help="Emit JSON audit report to stdout")
+    parser.add_argument(
+        "--out",
+        "-o",
+        help="Output adjusted CPL CSV path (defaults to in-place preview only if omitted)",
+    )
+    parser.add_argument(
+        "--strict", action="store_true", help="Hard-fail on UNVERIFIED_ROTATION parts"
+    )
+    parser.add_argument(
+        "--json", action="store_true", help="Emit JSON audit report to stdout"
+    )
     args = parser.parse_args(argv)
 
     meta = extract_pcb_part_metadata(args.pcb) if args.pcb else {}
     overrides = load_overrides_file(args.overrides) if args.overrides else {}
 
-    out_path = Path(args.out) if args.out else Path(args.cpl_csv).with_suffix(".adjusted.csv")
+    out_path = (
+        Path(args.out) if args.out else Path(args.cpl_csv).with_suffix(".adjusted.csv")
+    )
     audit = apply_rotations_to_cpl_csv(
         args.cpl_csv,
         out_path,

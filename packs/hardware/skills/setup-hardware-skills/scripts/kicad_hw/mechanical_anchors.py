@@ -10,9 +10,10 @@ from __future__ import annotations
 import json
 import math
 import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any
 
 from . import sexp, toolchain
 
@@ -34,9 +35,9 @@ class FootprintFabInfo:
     x_mm: float
     y_mm: float
     rot_deg: float
-    fab_bbox: Optional[tuple[float, float, float, float]]
+    fab_bbox: tuple[float, float, float, float] | None
     is_verified_anchor: bool
-    anchor_id: Optional[str] = None
+    anchor_id: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -44,9 +45,9 @@ class FootprintFabInfo:
 # ---------------------------------------------------------------------------
 
 
-def default_catalog_path(start: Optional[Path | str] = None) -> Optional[Path]:
+def default_catalog_path(start: Path | str | None = None) -> Path | None:
     """Locate the default ``eurorack_parts.json`` catalog, or None if absent."""
-    repo_root: Optional[Path] = None
+    repo_root: Path | None = None
     if start is not None:
         try:
             repo_root = toolchain.find_repo_root(start)
@@ -89,8 +90,8 @@ def _parse_catalog_entries(raw: Any) -> dict[str, dict[str, Any]]:
 
 def load_anchor_catalog(
     *,
-    extra_catalog: Optional[Path | str] = None,
-    default_catalog: Optional[Path | str] = None,
+    extra_catalog: Path | str | None = None,
+    default_catalog: Path | str | None = None,
     include_default: bool = True,
 ) -> dict[str, dict[str, Any]]:
     """Load default Eurorack catalog (empty if absent) and merge optional extra catalog."""
@@ -119,7 +120,7 @@ def load_anchor_catalog(
 def get_verified_anchor_entry(
     lib_id: str,
     catalog: Mapping[str, Mapping[str, Any]],
-) -> Optional[Mapping[str, Any]]:
+) -> Mapping[str, Any] | None:
     """Return catalog entry iff *lib_id* is a verified panel-mounted Mechanical Anchor."""
     entry = catalog.get(lib_id.strip())
     if entry is None:
@@ -203,7 +204,7 @@ def extract_fp_fab_bbox(
     fx: float,
     fy: float,
     frot: float,
-) -> Optional[tuple[float, float, float, float]]:
+) -> tuple[float, float, float, float] | None:
     """Extract world-space ``(min_x, min_y, max_x, max_y)`` from ``F.Fab`` / ``B.Fab`` primitives.
 
     Covers ``fp_line``, ``fp_rect``, ``fp_circle``, ``fp_arc``, and ``fp_poly``,
@@ -259,13 +260,25 @@ def extract_fp_fab_bbox(
         en = sexp.find_first(g, "end")
         if st and mi and en and len(st) >= 3 and len(mi) >= 3 and len(en) >= 3:
             p1 = local_to_world(
-                fx, fy, frot, sexp.as_float(st[1], 0.0) or 0.0, sexp.as_float(st[2], 0.0) or 0.0
+                fx,
+                fy,
+                frot,
+                sexp.as_float(st[1], 0.0) or 0.0,
+                sexp.as_float(st[2], 0.0) or 0.0,
             )
             p2 = local_to_world(
-                fx, fy, frot, sexp.as_float(mi[1], 0.0) or 0.0, sexp.as_float(mi[2], 0.0) or 0.0
+                fx,
+                fy,
+                frot,
+                sexp.as_float(mi[1], 0.0) or 0.0,
+                sexp.as_float(mi[2], 0.0) or 0.0,
             )
             p3 = local_to_world(
-                fx, fy, frot, sexp.as_float(en[1], 0.0) or 0.0, sexp.as_float(en[2], 0.0) or 0.0
+                fx,
+                fy,
+                frot,
+                sexp.as_float(en[1], 0.0) or 0.0,
+                sexp.as_float(en[2], 0.0) or 0.0,
             )
             for ax, ay in _arc_bbox_points(p1, p2, p3):
                 xs.append(ax)
@@ -372,7 +385,7 @@ def match_drc_item_to_footprint(
     item: Mapping[str, Any],
     by_uuid: Mapping[str, FootprintFabInfo],
     by_ref: Mapping[str, FootprintFabInfo],
-) -> Optional[FootprintFabInfo]:
+) -> FootprintFabInfo | None:
     """Match a KiCad DRC violation item to a PCB footprint by UUID, then ``Footprint <ref>``."""
     uid = str(item.get("uuid") or "").strip()
     if uid and uid in by_uuid:
@@ -392,7 +405,7 @@ def evaluate_courtyard_overlap_violation(
     by_ref: Mapping[str, FootprintFabInfo],
     *,
     min_air_gap_mm: float = DEFAULT_COURTYARD_AIR_GAP_MIN_MM,
-) -> Optional[dict[str, Any]]:
+) -> dict[str, Any] | None:
     """Return an audited ``info`` advisory dict iff a ``courtyards_overlap`` is safe to downgrade.
 
     Downgrades iff:
@@ -439,7 +452,7 @@ def classify_drc_violations(
     violations: Sequence[Mapping[str, Any]],
     pcb_source: Path | str | list[Any],
     *,
-    extra_catalog: Optional[Path | str] = None,
+    extra_catalog: Path | str | None = None,
     min_air_gap_mm: float = DEFAULT_COURTYARD_AIR_GAP_MIN_MM,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """Split KiCad DRC violations into ``(errors, warnings, advisories)``.
@@ -449,12 +462,16 @@ def classify_drc_violations(
     all other violations retain their native severity.
     """
     catalog = load_anchor_catalog(extra_catalog=extra_catalog)
-    has_courtyard_overlap = any(v.get("type") == "courtyards_overlap" for v in violations)
+    has_courtyard_overlap = any(
+        v.get("type") == "courtyards_overlap" for v in violations
+    )
 
     by_uuid: dict[str, FootprintFabInfo] = {}
     by_ref: dict[str, FootprintFabInfo] = {}
     if has_courtyard_overlap:
-        root = pcb_source if isinstance(pcb_source, list) else sexp.load_file(pcb_source)
+        root = (
+            pcb_source if isinstance(pcb_source, list) else sexp.load_file(pcb_source)
+        )
         by_uuid, by_ref = index_pcb_footprints(root, catalog)
 
     drc_errors: list[dict[str, Any]] = []

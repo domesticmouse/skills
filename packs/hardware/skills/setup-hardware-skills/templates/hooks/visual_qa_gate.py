@@ -63,7 +63,9 @@ def _parse_event(argv: list[str], payload: dict) -> str:
 def _state_file_path(payload: dict) -> str:
     artifact_dir = payload.get("artifactDirectoryPath")
     if isinstance(artifact_dir, str) and artifact_dir.strip():
-        return os.path.join(artifact_dir.strip(), "scratch", "visual_qa_gate_state.json")
+        return os.path.join(
+            artifact_dir.strip(), "scratch", "visual_qa_gate_state.json"
+        )
     conv_id = str(payload.get("conversationId") or "default")
     safe_id = re.sub(r"[^A-Za-z0-9_.-]+", "_", conv_id)
     return os.path.join(tempfile.gettempdir(), f"visual_qa_gate_{safe_id}.json")
@@ -104,7 +106,7 @@ def _lock_file(state_path: str):
     if parent:
         os.makedirs(parent, exist_ok=True)
     lock_path = f"{state_path}.lock"
-    fh = open(lock_path, "a+", encoding="utf-8")
+    fh = open(lock_path, "a+", encoding="utf-8")  # noqa: SIM115
     fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
     return fh
 
@@ -303,8 +305,12 @@ def _classify_render_command(cmd: str) -> tuple[set[str], set[str]]:
 
     # visual_qa.py
     if re.search(r"\bvisual_qa\.py\b", low):
-        has_sch = ".kicad_sch" in low or bool(re.search(r"\bvisual_qa\.py\s+sch\b", low))
-        has_pcb = ".kicad_pcb" in low or bool(re.search(r"\bvisual_qa\.py\s+pcb\b", low))
+        has_sch = ".kicad_sch" in low or bool(
+            re.search(r"\bvisual_qa\.py\s+sch\b", low)
+        )
+        has_pcb = ".kicad_pcb" in low or bool(
+            re.search(r"\bvisual_qa\.py\s+pcb\b", low)
+        )
         if has_sch:
             matched.add(".kicad_sch")
             nonzero_ok.add(".kicad_sch")
@@ -328,7 +334,9 @@ def _load_sibling_manifest(abs_artifact: str) -> dict | None:
         return None
 
 
-def _manifest_entry_for_artifact(manifest: dict | None, abs_artifact: str) -> dict | None:
+def _manifest_entry_for_artifact(
+    manifest: dict | None, abs_artifact: str
+) -> dict | None:
     if not manifest:
         return None
     images = manifest.get("images")
@@ -376,11 +384,9 @@ def _is_valid_inspection_artifact(
             return False
         if manifest and str(manifest.get("mode") or "").lower() == "sch":
             return False
-        if name_low.startswith(
+        return not name_low.startswith(
             ("stage_", "dense_", "tile_", "ref_", "region_", "full_sheet")
-        ):
-            return False
-        return True
+        )
 
     return False
 
@@ -401,7 +407,9 @@ def _format_stop_reason(blocking: list[tuple[str, str]]) -> str:
                 )
         else:
             if status == "rendered":
-                items.append(f"{name} (rendered — inspect a fresh render with read_file)")
+                items.append(
+                    f"{name} (rendered — inspect a fresh render with read_file)"
+                )
             else:
                 items.append(f"{name} ({status})")
     return (
@@ -500,7 +508,9 @@ def _handle_post_tool(payload: dict) -> dict:
                         ]
                     if not targets:
                         for p, entry in pending:
-                            design_stem = os.path.splitext(os.path.basename(p))[0].lower()
+                            design_stem = os.path.splitext(os.path.basename(p))[
+                                0
+                            ].lower()
                             if (
                                 (design_stem and design_stem in art_stem)
                                 or (design_stem and design_stem in art_parent)
@@ -539,10 +549,9 @@ def _handle_stop(payload: dict) -> dict:
     if not os.path.exists(state_path):
         return {}
 
-    allow_immediate = (
-        bool(payload.get("continuationActive", False))
-        or str(payload.get("terminationReason") or "") in {"USER_CANCELED", "ERROR"}
-    )
+    allow_immediate = bool(payload.get("continuationActive", False)) or str(
+        payload.get("terminationReason") or ""
+    ) in {"USER_CANCELED", "ERROR"}
 
     lock_fh = _lock_file(state_path)
     try:

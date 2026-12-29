@@ -19,16 +19,17 @@ import struct
 import subprocess
 import sys
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
-import _hw_path  # noqa: E402, F401
-from kicad_hw import sexp, toolchain  # noqa: E402
+import _hw_path  # noqa: F401
+from kicad_hw import sexp, toolchain
 
 PAPER_SIZES_MM: dict[str, tuple[float, float]] = {
     "A0": (1189.0, 841.0),
@@ -135,7 +136,9 @@ def get_paper_size_mm(root: list[Any]) -> tuple[float, float]:
         return (w, h)
 
     w, h = PAPER_SIZES_MM.get(paper_name, PAPER_SIZES_MM["A4"])
-    is_portrait = any(str(tok) == "portrait" for tok in paper_node[2:] if not isinstance(tok, list))
+    is_portrait = any(
+        str(tok) == "portrait" for tok in paper_node[2:] if not isinstance(tok, list)
+    )
     if is_portrait and w > h:
         return (h, w)
     return (w, h)
@@ -158,10 +161,10 @@ def mm_to_pixel_crop(
         x1_mm = box.x1_mm
         x2_mm = box.x2_mm
 
-    px1 = int(round((x1_mm / page_w_mm) * img_w))
-    px2 = int(round((x2_mm / page_w_mm) * img_w))
-    py1 = int(round((box.y1_mm / page_h_mm) * img_h))
-    py2 = int(round((box.y2_mm / page_h_mm) * img_h))
+    px1 = round((x1_mm / page_w_mm) * img_w)
+    px2 = round((x2_mm / page_w_mm) * img_w)
+    py1 = round((box.y1_mm / page_h_mm) * img_h)
+    py2 = round((box.y2_mm / page_h_mm) * img_h)
 
     px1 = max(0, min(px1, img_w - 1))
     px2 = max(px1 + 1, min(px2, img_w))
@@ -175,7 +178,7 @@ def mm_to_pixel_crop(
 # ---------------------------------------------------------------------------
 
 
-def _parse_xy(node: Optional[list[Any]]) -> Optional[tuple[float, float]]:
+def _parse_xy(node: list[Any] | None) -> tuple[float, float] | None:
     if node is None or len(node) < 3:
         return None
     x = sexp.as_float(node[1])
@@ -219,7 +222,7 @@ def _collect_sch_texts(sch_root: list[Any]) -> list[tuple[float, float, str]]:
     return texts
 
 
-def _extract_stage_number(label: str) -> Optional[int]:
+def _extract_stage_number(label: str) -> int | None:
     """Extract an explicit stage number from a title like 'Stage 3: ...' or '3. ...'."""
     m = re.search(r"\bstage\s*(\d+)\b", label, re.IGNORECASE)
     if m:
@@ -250,14 +253,20 @@ def _extract_stage_rectangles(
         raw_rects.append((x1, y1, x2, y2))
 
     texts = _collect_sch_texts(sch_root)
-    candidates: list[tuple[float, float, float, float, Optional[str], Optional[int]]] = []
+    candidates: list[tuple[float, float, float, float, str | None, int | None]] = []
     for x1, y1, x2, y2 in raw_rects:
-        matched_label: Optional[str] = None
+        matched_label: str | None = None
         for tx, ty, content in texts:
-            if (x1 - 2.0) <= tx <= (x2 + 2.0) and (y1 - 8.0) <= ty <= (y1 + 18.0) and content:
+            if (
+                (x1 - 2.0) <= tx <= (x2 + 2.0)
+                and (y1 - 8.0) <= ty <= (y1 + 18.0)
+                and content
+            ):
                 matched_label = content.splitlines()[0][:60]
                 break
-        stage_num = _extract_stage_number(matched_label) if matched_label is not None else None
+        stage_num = (
+            _extract_stage_number(matched_label) if matched_label is not None else None
+        )
         candidates.append((x1, y1, x2, y2, matched_label, stage_num))
 
     # Sort numbered stages sequentially ahead of unnumbered rectangles; tie-break top-to-bottom, left-to-right
@@ -276,7 +285,9 @@ def _extract_stage_rectangles(
     next_unnumbered = 1
 
     crops: list[CropBox] = []
-    for idx, (x1, y1, x2, y2, matched_label, stage_num) in enumerate(candidates, start=1):
+    for idx, (x1, y1, x2, y2, matched_label, stage_num) in enumerate(
+        candidates, start=1
+    ):
         label = matched_label if matched_label is not None else f"Stage {idx}"
         if unique_stage_nums:
             if stage_num is not None:
@@ -289,7 +300,12 @@ def _extract_stage_rectangles(
         else:
             crop_num = idx
         cx1, cy1, cx2, cy2 = _clamp_box(
-            x1 - margin_mm, y1 - margin_mm, x2 + margin_mm, y2 + margin_mm, page_w, page_h
+            x1 - margin_mm,
+            y1 - margin_mm,
+            x2 + margin_mm,
+            y2 + margin_mm,
+            page_w,
+            page_h,
         )
         crops.append(
             CropBox(
@@ -345,7 +361,12 @@ def _extract_dense_pin_crops(
             xs = [i["x"] for i in cluster]
             ys = [i["y"] for i in cluster]
             cx1, cy1, cx2, cy2 = _clamp_box(
-                min(xs) - pad_x, min(ys) - pad_y, max(xs) + pad_x, max(ys) + pad_y, page_w, page_h
+                min(xs) - pad_x,
+                min(ys) - pad_y,
+                max(xs) + pad_x,
+                max(ys) + pad_y,
+                page_w,
+                page_h,
             )
             suffix = f"_{idx}" if len(dense_clusters) > 1 else ""
             crops.append(
@@ -422,7 +443,9 @@ def extract_sch_crops(
         for ref in refs:
             matches = by_ref.get(ref)
             if not matches:
-                available = ", ".join(sorted(r for r in by_ref if not r.startswith("#"))[:15])
+                available = ", ".join(
+                    sorted(r for r in by_ref if not r.startswith("#"))[:15]
+                )
                 raise ValueError(
                     f"Reference {ref!r} not found in schematic (sample refs: {available})"
                 )
@@ -431,7 +454,12 @@ def extract_sch_crops(
             pad_x, pad_y = 25.0, 20.0
             if (max(xs) - min(xs)) <= 120.0 and (max(ys) - min(ys)) <= 90.0:
                 cx1, cy1, cx2, cy2 = _clamp_box(
-                    min(xs) - pad_x, min(ys) - pad_y, max(xs) + pad_x, max(ys) + pad_y, page_w, page_h
+                    min(xs) - pad_x,
+                    min(ys) - pad_y,
+                    max(xs) + pad_x,
+                    max(ys) + pad_y,
+                    page_w,
+                    page_h,
                 )
                 targeted.append(
                     CropBox(
@@ -499,7 +527,9 @@ def extract_sch_crops(
 # ---------------------------------------------------------------------------
 
 
-def _collect_graphic_points(node: list[Any], layer_filter: str) -> list[tuple[float, float]]:
+def _collect_graphic_points(
+    node: list[Any], layer_filter: str
+) -> list[tuple[float, float]]:
     """Collect bounding points from KiCad graphic primitives on *layer_filter*."""
     pts: list[tuple[float, float]] = []
     for tag in ("gr_line", "gr_rect", "gr_arc", "gr_circle", "gr_poly"):
@@ -553,13 +583,17 @@ def _footprint_reference(fp: list[Any]) -> str:
     return ""
 
 
-def _footprint_world_bounds(fp: list[Any]) -> Optional[tuple[float, float, float, float]]:
+def _footprint_world_bounds(fp: list[Any]) -> tuple[float, float, float, float] | None:
     at_node = sexp.find_first(fp, "at")
     xy = _parse_xy(at_node)
     if xy is None:
         return None
     fx, fy = xy
-    rot = sexp.as_float(at_node[3], 0.0) if (at_node is not None and len(at_node) >= 4) else 0.0
+    rot = (
+        sexp.as_float(at_node[3], 0.0)
+        if (at_node is not None and len(at_node) >= 4)
+        else 0.0
+    )
     rot = rot or 0.0
 
     world_pts: list[tuple[float, float]] = [(fx, fy)]
@@ -614,7 +648,12 @@ def extract_pcb_board_bounds(pcb_root: list[Any], *, margin_mm: float = 3.0) -> 
     xs = [p[0] for p in pts]
     ys = [p[1] for p in pts]
     cx1, cy1, cx2, cy2 = _clamp_box(
-        min(xs) - margin_mm, min(ys) - margin_mm, max(xs) + margin_mm, max(ys) + margin_mm, page_w, page_h
+        min(xs) - margin_mm,
+        min(ys) - margin_mm,
+        max(xs) + margin_mm,
+        max(ys) + margin_mm,
+        page_w,
+        page_h,
     )
     return CropBox(
         name="board",
@@ -647,7 +686,9 @@ def extract_pcb_ref_crops(
         fp = by_ref.get(ref)
         if fp is None:
             available = ", ".join(sorted(by_ref)[:15])
-            raise ValueError(f"Footprint {ref!r} not found in PCB (sample refs: {available})")
+            raise ValueError(
+                f"Footprint {ref!r} not found in PCB (sample refs: {available})"
+            )
         bounds = _footprint_world_bounds(fp)
         if bounds is None:
             raise ValueError(f"Footprint {ref!r} has no valid (at x y) coordinates")
@@ -706,26 +747,50 @@ def rasterize_pdf(
     png_path.parent.mkdir(parents=True, exist_ok=True)
     if rasterizer == "sips":
         proc = subprocess.run(
-            ["sips", "-s", "format", "png", "-Z", str(max_dim), str(pdf_path), "--out", str(png_path)],
+            [
+                "sips",
+                "-s",
+                "format",
+                "png",
+                "-Z",
+                str(max_dim),
+                str(pdf_path),
+                "--out",
+                str(png_path),
+            ],
+            check=False,
             capture_output=True,
             text=True,
             timeout=60,
         )
         if proc.returncode != 0 or not png_path.is_file():
-            raise RuntimeError(f"sips PDF rasterization failed: {proc.stderr.strip() or proc.stdout.strip()}")
+            raise RuntimeError(
+                f"sips PDF rasterization failed: {proc.stderr.strip() or proc.stdout.strip()}"
+            )
         return get_png_size(png_path)
 
     if rasterizer == "pdftoppm+pil":
         prefix = png_path.with_suffix("")
         proc = subprocess.run(
-            ["pdftoppm", "-png", "-r", "300", "-singlefile", str(pdf_path), str(prefix)],
+            [
+                "pdftoppm",
+                "-png",
+                "-r",
+                "300",
+                "-singlefile",
+                str(pdf_path),
+                str(prefix),
+            ],
+            check=False,
             capture_output=True,
             text=True,
             timeout=60,
         )
         generated = prefix.with_suffix(".png")
         if proc.returncode != 0 or not generated.is_file():
-            raise RuntimeError(f"pdftoppm failed: {proc.stderr.strip() or proc.stdout.strip()}")
+            raise RuntimeError(
+                f"pdftoppm failed: {proc.stderr.strip() or proc.stdout.strip()}"
+            )
         if generated != png_path:
             shutil.move(str(generated), str(png_path))
         from PIL import Image  # type: ignore[import-not-found]
@@ -765,12 +830,15 @@ def crop_png(
                 "--out",
                 str(dst_png),
             ],
+            check=False,
             capture_output=True,
             text=True,
             timeout=60,
         )
         if proc.returncode != 0 or not dst_png.is_file():
-            raise RuntimeError(f"sips crop failed: {proc.stderr.strip() or proc.stdout.strip()}")
+            raise RuntimeError(
+                f"sips crop failed: {proc.stderr.strip() or proc.stdout.strip()}"
+            )
         return get_png_size(dst_png)
 
     if rasterizer == "pdftoppm+pil":
@@ -796,7 +864,7 @@ def _record_image(
     size_px: tuple[int, int],
     label: str,
     refs: Sequence[str] = (),
-    bbox_mm: Optional[tuple[float, float, float, float]] = None,
+    bbox_mm: tuple[float, float, float, float] | None = None,
 ) -> dict[str, Any]:
     return {
         "name": name,
@@ -873,7 +941,9 @@ def run_sch_visual_qa(args: CliArgs) -> dict[str, Any]:
         "paper_mm": [page_w, page_h],
         "images": images,
     }
-    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    (out_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+    )
     return manifest
 
 
@@ -889,7 +959,9 @@ def run_pcb_visual_qa(args: CliArgs) -> dict[str, Any]:
     pcb_ast = sexp.load_file(pcb_path)
     page_w, page_h = get_paper_size_mm(pcb_ast)
     board_box = extract_pcb_board_bounds(pcb_ast, margin_mm=3.0)
-    zoom_boxes = extract_pcb_ref_crops(pcb_ast, args.zoom_refs) if args.zoom_refs else []
+    zoom_boxes = (
+        extract_pcb_ref_crops(pcb_ast, args.zoom_refs) if args.zoom_refs else []
+    )
 
     out_dir = args.out_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -965,13 +1037,20 @@ def run_pcb_visual_qa(args: CliArgs) -> dict[str, Any]:
                     path=dst_png,
                     size_px=csize,
                     label=label,
-                    bbox_mm=(board_box.x1_mm, board_box.y1_mm, board_box.x2_mm, board_box.y2_mm),
+                    bbox_mm=(
+                        board_box.x1_mm,
+                        board_box.y1_mm,
+                        board_box.x2_mm,
+                        board_box.y2_mm,
+                    ),
                 )
             )
 
         # --zoom-ref 2D detail crops from the matching copper+keepout full-page raster
         for zbox in zoom_boxes:
-            src_key = "2d_back_copper_keepout" if zbox.mirrored else "2d_front_copper_keepout"
+            src_key = (
+                "2d_back_copper_keepout" if zbox.mirrored else "2d_front_copper_keepout"
+            )
             src_png, img_w, img_h = full_pages[src_key]
             ox, oy, cw, ch = mm_to_pixel_crop(
                 zbox, page_w, page_h, img_w, img_h, mirrored=zbox.mirrored
@@ -1043,7 +1122,9 @@ def run_pcb_visual_qa(args: CliArgs) -> dict[str, Any]:
         "quality": args.quality,
         "images": images,
     }
-    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    (out_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+    )
     return manifest
 
 
@@ -1052,7 +1133,7 @@ def run_pcb_visual_qa(args: CliArgs) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def _split_csv_list(values: Optional[Sequence[str]]) -> list[str]:
+def _split_csv_list(values: Sequence[str] | None) -> list[str]:
     if not values:
         return []
     result: list[str] = []
@@ -1064,7 +1145,9 @@ def _split_csv_list(values: Optional[Sequence[str]]) -> list[str]:
     return result
 
 
-def _parse_regions(values: Optional[Sequence[str]]) -> list[tuple[float, float, float, float]]:
+def _parse_regions(
+    values: Sequence[str] | None,
+) -> list[tuple[float, float, float, float]]:
     if not values:
         return []
     regions: list[tuple[float, float, float, float]] = []
@@ -1095,7 +1178,7 @@ def _detect_mode(argv: Sequence[str]) -> tuple[str, list[str]]:
     )
 
 
-def parse_cli_args(argv: Optional[Sequence[str]] = None) -> CliArgs:
+def parse_cli_args(argv: Sequence[str] | None = None) -> CliArgs:
     """Parse CLI arguments supporting both explicit subcommands and extension auto-detection."""
     raw = list(sys.argv[1:] if argv is None else argv)
     if not raw or raw[0] in ("-h", "--help"):
@@ -1105,29 +1188,76 @@ def parse_cli_args(argv: Optional[Sequence[str]] = None) -> CliArgs:
                 "Render KiCad schematic crops or 6-view PCB packs to /tmp/kicad-visual-qa/<stem>-<sha8>/."
             ),
         )
-        parser.add_argument("mode", nargs="?", choices=("sch", "pcb"), help="Optional mode (auto-detected by extension)")
+        parser.add_argument(
+            "mode",
+            nargs="?",
+            choices=("sch", "pcb"),
+            help="Optional mode (auto-detected by extension)",
+        )
         parser.add_argument("input_file", help="Path to .kicad_sch or .kicad_pcb")
-        parser.add_argument("--out-dir", help="Output directory (default: /tmp/kicad-visual-qa/<stem>-<sha8>/)")
-        parser.add_argument("--ref", action="append", help="Schematic: comma-separated component refs to crop")
-        parser.add_argument("--region", action="append", help="Schematic: x1,y1,x2,y2 mm region to crop")
-        parser.add_argument("--full-only", action="store_true", help="Schematic: render full sheet only")
-        parser.add_argument("--zoom-ref", action="append", help="PCB: comma-separated footprint refs for 2D zoom crops")
-        parser.add_argument("--iso", action="store_true", help="PCB: include angled 3D isometric view")
-        parser.add_argument("--quality", choices=("basic", "high"), default="high", help="PCB 3D render quality")
+        parser.add_argument(
+            "--out-dir",
+            help="Output directory (default: /tmp/kicad-visual-qa/<stem>-<sha8>/)",
+        )
+        parser.add_argument(
+            "--ref",
+            action="append",
+            help="Schematic: comma-separated component refs to crop",
+        )
+        parser.add_argument(
+            "--region", action="append", help="Schematic: x1,y1,x2,y2 mm region to crop"
+        )
+        parser.add_argument(
+            "--full-only", action="store_true", help="Schematic: render full sheet only"
+        )
+        parser.add_argument(
+            "--zoom-ref",
+            action="append",
+            help="PCB: comma-separated footprint refs for 2D zoom crops",
+        )
+        parser.add_argument(
+            "--iso", action="store_true", help="PCB: include angled 3D isometric view"
+        )
+        parser.add_argument(
+            "--quality",
+            choices=("basic", "high"),
+            default="high",
+            help="PCB 3D render quality",
+        )
         parser.parse_args(raw)
 
     mode, rest = _detect_mode(raw)
     parser = argparse.ArgumentParser(prog=f"visual_qa.py {mode}")
     parser.add_argument("input_file", help=f"Path to .kicad_{mode} file")
-    parser.add_argument("--out-dir", help="Output directory (default: /tmp/kicad-visual-qa/<stem>-<sha8>/)")
+    parser.add_argument(
+        "--out-dir",
+        help="Output directory (default: /tmp/kicad-visual-qa/<stem>-<sha8>/)",
+    )
     if mode == "sch":
-        parser.add_argument("--ref", action="append", help="Comma-separated component refs to crop")
-        parser.add_argument("--region", action="append", help="Explicit x1,y1,x2,y2 mm crop region")
-        parser.add_argument("--full-only", action="store_true", help="Render full sheet only")
+        parser.add_argument(
+            "--ref", action="append", help="Comma-separated component refs to crop"
+        )
+        parser.add_argument(
+            "--region", action="append", help="Explicit x1,y1,x2,y2 mm crop region"
+        )
+        parser.add_argument(
+            "--full-only", action="store_true", help="Render full sheet only"
+        )
     else:
-        parser.add_argument("--zoom-ref", action="append", help="Comma-separated footprint refs for 2D detail crops")
-        parser.add_argument("--iso", action="store_true", help="Include 3D isometric render")
-        parser.add_argument("--quality", choices=("basic", "high"), default="high", help="3D render quality")
+        parser.add_argument(
+            "--zoom-ref",
+            action="append",
+            help="Comma-separated footprint refs for 2D detail crops",
+        )
+        parser.add_argument(
+            "--iso", action="store_true", help="Include 3D isometric render"
+        )
+        parser.add_argument(
+            "--quality",
+            choices=("basic", "high"),
+            default="high",
+            help="3D render quality",
+        )
 
     ns = parser.parse_args(rest)
     input_path = Path(ns.input_file)
@@ -1146,13 +1276,20 @@ def parse_cli_args(argv: Optional[Sequence[str]] = None) -> CliArgs:
     )
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     try:
         args = parse_cli_args(argv)
         if not args.input_path.is_file():
             raise FileNotFoundError(f"Input file not found: {args.input_path}")
-        manifest = run_sch_visual_qa(args) if args.mode == "sch" else run_pcb_visual_qa(args)
-    except (ValueError, FileNotFoundError, toolchain.ToolchainError, RuntimeError) as exc:
+        manifest = (
+            run_sch_visual_qa(args) if args.mode == "sch" else run_pcb_visual_qa(args)
+        )
+    except (
+        ValueError,
+        FileNotFoundError,
+        toolchain.ToolchainError,
+        RuntimeError,
+    ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 

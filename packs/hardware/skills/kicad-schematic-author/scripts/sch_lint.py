@@ -23,16 +23,17 @@ import json
 import math
 import re
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional, Sequence, Tuple
+from typing import Any
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
-import _hw_path  # noqa: E402, F401
-from kicad_hw import sexp  # noqa: E402
+import _hw_path  # noqa: F401
+from kicad_hw import sexp
 
 GRID_MM = 1.27
 GRID_TOL_MM = 0.005
@@ -49,8 +50,8 @@ class Finding:
     code: str
     severity: str  # "error" | "warning"
     message: str
-    location: Optional[Tuple[float, float]] = None
-    ref: Optional[str] = None
+    location: tuple[float, float] | None = None
+    ref: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {
@@ -59,7 +60,10 @@ class Finding:
             "message": self.message,
         }
         if self.location is not None:
-            d["location"] = {"x": round(self.location[0], 4), "y": round(self.location[1], 4)}
+            d["location"] = {
+                "x": round(self.location[0], 4),
+                "y": round(self.location[1], 4),
+            }
         if self.ref is not None:
             d["ref"] = self.ref
         return d
@@ -99,7 +103,7 @@ def is_on_grid(val: float, grid: float = GRID_MM, tol: float = GRID_TOL_MM) -> b
     return abs(val - nearest) <= tol
 
 
-def _rot_sincos(rot_deg: float) -> Tuple[float, float]:
+def _rot_sincos(rot_deg: float) -> tuple[float, float]:
     norm = rot_deg % 360.0
     if abs(norm) < 1e-6:
         return (0.0, 1.0)
@@ -119,8 +123,8 @@ def transform_sym_point(
     px: float,
     py: float,
     rot: float = 0.0,
-    mirror: Optional[str] = None,
-) -> Tuple[float, float]:
+    mirror: str | None = None,
+) -> tuple[float, float]:
     """Transform a symbol-local Y-up point to schematic Y-down world coordinates."""
     lx, ly = px, py
     if mirror == "x":
@@ -133,7 +137,7 @@ def transform_sym_point(
     return (round(sym_x + rx, 4), round(sym_y - ry, 4))
 
 
-def _parse_at(node: list[Any]) -> Optional[Tuple[float, float, float]]:
+def _parse_at(node: list[Any]) -> tuple[float, float, float] | None:
     at = sexp.find_first(node, "at")
     if at is None or len(at) < 3:
         return None
@@ -147,9 +151,10 @@ def _parse_at(node: list[Any]) -> Optional[Tuple[float, float, float]]:
 
 def _is_hidden_property(prop_node: list[Any]) -> bool:
     hide_direct = sexp.find_first(prop_node, "hide")
-    if hide_direct is not None:
-        if len(hide_direct) == 1 or str(hide_direct[1]) == "yes":
-            return True
+    if hide_direct is not None and (
+        len(hide_direct) == 1 or str(hide_direct[1]) == "yes"
+    ):
+        return True
     effects = sexp.find_first(prop_node, "effects")
     if effects is not None:
         for child in effects[1:]:
@@ -163,10 +168,12 @@ def _is_hidden_property(prop_node: list[Any]) -> bool:
 
 def _extract_lib_symbol_geometry(
     lib_sym: list[Any],
-) -> Tuple[dict[int, list[Tuple[str, float, float]]], dict[int, list[Tuple[float, float]]]]:
+) -> tuple[
+    dict[int, list[tuple[str, float, float]]], dict[int, list[tuple[float, float]]]
+]:
     """Extract per-unit pin positions and graphical body sample points from a lib_symbol."""
-    pins_by_unit: dict[int, list[Tuple[str, float, float]]] = {}
-    body_pts_by_unit: dict[int, list[Tuple[float, float]]] = {}
+    pins_by_unit: dict[int, list[tuple[str, float, float]]] = {}
+    body_pts_by_unit: dict[int, list[tuple[float, float]]] = {}
 
     for sub in sexp.find_all(lib_sym, "symbol"):
         if len(sub) < 2 or isinstance(sub[1], list):
@@ -275,19 +282,17 @@ def _segment_intersects_aabb(
             if pi < 0.0:
                 if t > u2:
                     return False
-                if t > u1:
-                    u1 = t
+                u1 = max(u1, t)
             else:
                 if t < u1:
                     return False
-                if t < u2:
-                    u2 = t
+                u2 = min(u2, t)
     return u1 <= u2
 
 
 def _aabb_overlaps(
-    a: Tuple[float, float, float, float],
-    b: Tuple[float, float, float, float],
+    a: tuple[float, float, float, float],
+    b: tuple[float, float, float, float],
     shrink: float = 0.05,
 ) -> bool:
     return (
@@ -303,8 +308,8 @@ def _estimate_text_bbox(
     x: float,
     y: float,
     rot: float,
-    effects_node: Optional[list[Any]],
-) -> Tuple[float, float, float, float]:
+    effects_node: list[Any] | None,
+) -> tuple[float, float, float, float]:
     """Estimate visible text AABB in schematic coordinates."""
     font_w, font_h = 1.27, 1.27
     h_align = "center"
@@ -360,14 +365,22 @@ def lint_schematic_ast(ast: list[Any], *, strict_bom: bool = False) -> LintRepor
     report = LintReport()
     if not sexp.is_tagged(ast, "kicad_sch"):
         report.findings.append(
-            Finding("INVALID_SCHEMA", "error", "Root S-expression is not (kicad_sch ...)")
+            Finding(
+                "INVALID_SCHEMA", "error", "Root S-expression is not (kicad_sch ...)"
+            )
         )
         return report
 
     # 1. Index lib_symbols
     lib_symbols_node = sexp.find_first(ast, "lib_symbols")
     lib_defs: dict[str, list[Any]] = {}
-    lib_geom: dict[str, Tuple[dict[int, list[Tuple[str, float, float]]], dict[int, list[Tuple[float, float]]]]] = {}
+    lib_geom: dict[
+        str,
+        tuple[
+            dict[int, list[tuple[str, float, float]]],
+            dict[int, list[tuple[float, float]]],
+        ],
+    ] = {}
     if lib_symbols_node is not None:
         for sym in sexp.find_all(lib_symbols_node, "symbol"):
             if len(sym) >= 2 and not isinstance(sym[1], list):
@@ -376,13 +389,13 @@ def lint_schematic_ast(ast: list[Any], *, strict_bom: bool = False) -> LintRepor
                 lib_geom[lib_id] = _extract_lib_symbol_geometry(sym)
 
     # 2. Collect wires, junctions, labels
-    wires: list[Tuple[float, float, float, float]] = []
+    wires: list[tuple[float, float, float, float]] = []
     for wire in sexp.find_all(ast, "wire"):
         pts = sexp.find_first(wire, "pts")
         if pts is None:
             continue
         xys = sexp.find_all(pts, "xy")
-        coords: list[Tuple[float, float]] = []
+        coords: list[tuple[float, float]] = []
         for xy in xys:
             if len(xy) >= 3:
                 fx, fy = sexp.as_float(xy[1]), sexp.as_float(xy[2])
@@ -398,7 +411,9 @@ def lint_schematic_ast(ast: list[Any], *, strict_bom: bool = False) -> LintRepor
                             )
                         )
         for i in range(len(coords) - 1):
-            wires.append((coords[i][0], coords[i][1], coords[i + 1][0], coords[i + 1][1]))
+            wires.append(
+                (coords[i][0], coords[i][1], coords[i + 1][0], coords[i + 1][1])
+            )
 
     for junc in sexp.find_all(ast, "junction"):
         at = _parse_at(junc)
@@ -413,7 +428,11 @@ def lint_schematic_ast(ast: list[Any], *, strict_bom: bool = False) -> LintRepor
             )
 
     # Visible labels: (kind, owner_ref, text, origin_xy, bbox)
-    visible_labels: list[Tuple[str, Optional[str], str, Tuple[float, float], Tuple[float, float, float, float]]] = []
+    visible_labels: list[
+        tuple[
+            str, str | None, str, tuple[float, float], tuple[float, float, float, float]
+        ]
+    ] = []
     for tag in ("label", "global_label", "hierarchical_label"):
         for lbl in sexp.find_all(ast, tag):
             if len(lbl) < 2 or isinstance(lbl[1], list):
@@ -431,13 +450,17 @@ def lint_schematic_ast(ast: list[Any], *, strict_bom: bool = False) -> LintRepor
                         location=(at[0], at[1]),
                     )
                 )
-            bbox = _estimate_text_bbox(text, at[0], at[1], at[2], sexp.find_first(lbl, "effects"))
+            bbox = _estimate_text_bbox(
+                text, at[0], at[1], at[2], sexp.find_first(lbl, "effects")
+            )
             visible_labels.append((tag, None, text, (at[0], at[1]), bbox))
 
     # 3. Inspect placed symbols
-    seen_ref_units: dict[Tuple[str, int], Tuple[float, float]] = {}
-    placed_pins: list[Tuple[str, str, float, float]] = []  # (ref, pin_num, wx, wy)
-    placed_bodies: list[Tuple[str, Tuple[float, float, float, float]]] = []  # (ref, world_bbox)
+    seen_ref_units: dict[tuple[str, int], tuple[float, float]] = {}
+    placed_pins: list[tuple[str, str, float, float]] = []  # (ref, pin_num, wx, wy)
+    placed_bodies: list[
+        tuple[str, tuple[float, float, float, float]]
+    ] = []  # (ref, world_bbox)
 
     for sym in sexp.find_all(ast, "symbol"):
         lib_id = sexp.atom(sym, "lib_id")
@@ -511,10 +534,13 @@ def lint_schematic_ast(ast: list[Any], *, strict_bom: bool = False) -> LintRepor
         is_dnp = sexp.atom(sym, "dnp") == "yes"
         in_bom = sexp.atom(sym, "in_bom", "yes") != "no"
         is_power = ref.startswith("#") or (
-            lib_id in lib_defs and sexp.find_first(lib_defs[lib_id], "power") is not None
+            lib_id in lib_defs
+            and sexp.find_first(lib_defs[lib_id], "power") is not None
         )
         if in_bom and not is_dnp and not is_power:
-            missing_fields = [f for f in REQUIRED_BOM_FIELDS if not props.get(f, "").strip()]
+            missing_fields = [
+                f for f in REQUIRED_BOM_FIELDS if not props.get(f, "").strip()
+            ]
             if missing_fields:
                 report.findings.append(
                     Finding(
@@ -528,7 +554,11 @@ def lint_schematic_ast(ast: list[Any], *, strict_bom: bool = False) -> LintRepor
 
         # Visible symbol Reference/Value labels
         for prop_node in sexp.find_all(sym, "property"):
-            if len(prop_node) < 3 or isinstance(prop_node[1], list) or isinstance(prop_node[2], list):
+            if (
+                len(prop_node) < 3
+                or isinstance(prop_node[1], list)
+                or isinstance(prop_node[2], list)
+            ):
                 continue
             pname = str(prop_node[1])
             pval = str(prop_node[2])
@@ -537,8 +567,12 @@ def lint_schematic_ast(ast: list[Any], *, strict_bom: bool = False) -> LintRepor
             pat = _parse_at(prop_node)
             if pat is None:
                 continue
-            bbox = _estimate_text_bbox(pval, pat[0], pat[1], pat[2], sexp.find_first(prop_node, "effects"))
-            visible_labels.append((f"prop:{pname}", ref or None, pval, (pat[0], pat[1]), bbox))
+            bbox = _estimate_text_bbox(
+                pval, pat[0], pat[1], pat[2], sexp.find_first(prop_node, "effects")
+            )
+            visible_labels.append(
+                (f"prop:{pname}", ref or None, pval, (pat[0], pat[1]), bbox)
+            )
 
         # Transform pins and body bbox from lib_defs
         if lib_id in lib_geom:
@@ -548,9 +582,14 @@ def lint_schematic_ast(ast: list[Any], *, strict_bom: bool = False) -> LintRepor
                 wx, wy = transform_sym_point(sx, sy, px, py, srot, mirror)
                 placed_pins.append((ref or lib_id, pnum, wx, wy))
 
-            raw_pts = list(body_pts_by_unit.get(0, [])) + list(body_pts_by_unit.get(unit, []))
+            raw_pts = list(body_pts_by_unit.get(0, [])) + list(
+                body_pts_by_unit.get(unit, [])
+            )
             if raw_pts:
-                world_pts = [transform_sym_point(sx, sy, bx, by, srot, mirror) for bx, by in raw_pts]
+                world_pts = [
+                    transform_sym_point(sx, sy, bx, by, srot, mirror)
+                    for bx, by in raw_pts
+                ]
                 xs = [p[0] for p in world_pts]
                 ys = [p[1] for p in world_pts]
                 min_x, max_x = min(xs), max(xs)
@@ -578,7 +617,14 @@ def lint_schematic_ast(ast: list[Any], *, strict_bom: bool = False) -> LintRepor
             # Shrink slightly so pins sitting on the body perimeter do not false-positive
             margin = 0.1
             if _segment_intersects_aabb(
-                x1, y1, x2, y2, bmin_x + margin, bmin_y + margin, bmax_x - margin, bmax_y - margin
+                x1,
+                y1,
+                x2,
+                y2,
+                bmin_x + margin,
+                bmin_y + margin,
+                bmax_x - margin,
+                bmax_y - margin,
             ):
                 report.findings.append(
                     Finding(
@@ -610,7 +656,9 @@ def lint_schematic_ast(ast: list[Any], *, strict_bom: bool = False) -> LintRepor
 
         # Label-on-pin
         for pref, pnum, px, py in placed_pins:
-            if (box_a[0] + 0.05 < px < box_a[2] - 0.05) and (box_a[1] + 0.05 < py < box_a[3] - 0.05):
+            if (box_a[0] + 0.05 < px < box_a[2] - 0.05) and (
+                box_a[1] + 0.05 < py < box_a[3] - 0.05
+            ):
                 report.findings.append(
                     Finding(
                         "LABEL_OVERLAP",
@@ -661,7 +709,7 @@ def lint_schematic_file(path: Path | str, *, strict_bom: bool = False) -> LintRe
     return lint_schematic_text(p.read_text(encoding="utf-8"), strict_bom=strict_bom)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Static geometry, collision, and BOM linter for KiCad 10 .kicad_sch files."
     )
@@ -671,7 +719,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         action="store_true",
         help="Promote missing MPN/Manufacturer/LCSC on non-DNP parts from warning to hard error",
     )
-    parser.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON output")
+    parser.add_argument(
+        "--json", action="store_true", dest="as_json", help="Emit JSON output"
+    )
     args = parser.parse_args(argv)
 
     report = lint_schematic_file(args.schematic, strict_bom=args.strict_bom)
@@ -683,7 +733,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         for f in report.warnings:
             print(f"WARN  [{f.code}] {f.message}")
         status = "PASS" if report.ok else "FAIL"
-        print(f"sch_lint: {status} ({len(report.errors)} errors, {len(report.warnings)} warnings)")
+        print(
+            f"sch_lint: {status} ({len(report.errors)} errors, {len(report.warnings)} warnings)"
+        )
 
     return 0 if report.ok else 1
 

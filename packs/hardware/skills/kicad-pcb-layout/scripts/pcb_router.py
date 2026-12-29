@@ -17,10 +17,10 @@ import heapq
 import json
 import math
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 LAYER_NAMES: tuple[str, str] = ("F.Cu", "B.Cu")
 LAYER_TO_IDX: dict[str, int] = {"F.Cu": 0, "B.Cu": 1}

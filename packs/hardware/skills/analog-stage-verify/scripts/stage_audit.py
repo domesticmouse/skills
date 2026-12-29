@@ -29,22 +29,23 @@ Exit code: 0 on pass/info/warn by default; non-zero on structural errors or ``--
 from __future__ import annotations
 
 import argparse
-from collections import deque
 import json
 import math
 import re
 import sys
+from collections import deque
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
-import _hw_path  # noqa: E402, F401
-from kicad_hw import netlist as hw_netlist  # noqa: E402
-from kicad_hw.netlist import ComponentRecord, NetPin, Netlist  # noqa: E402
+import _hw_path  # noqa: F401
+from kicad_hw import netlist as hw_netlist
+from kicad_hw.netlist import ComponentRecord, Netlist, NetPin
 
 # ---------------------------------------------------------------------------
 # Engineering value parsing
@@ -74,7 +75,7 @@ _ENG_RE = re.compile(
 _RKM_RE = re.compile(r"^\s*(\d+)([RrkKMmuµμnp])(\d+)(?:\b|$|\s)")
 
 
-def parse_eng_value(raw: str) -> Optional[float]:
+def parse_eng_value(raw: str) -> float | None:
     """Parse a KiCad component value string (e.g. ``'4.7uF'``, ``'1M'``, ``'4k7'``, ``'100k GAIN'``)."""
     if not raw or not isinstance(raw, str):
         return None
@@ -236,7 +237,11 @@ def _is_resistor(comp: ComponentRecord) -> bool:
 def _is_potentiometer(comp: ComponentRecord) -> bool:
     if comp.dnp:
         return False
-    return comp.ref.startswith("RV") or "potentiometer" in comp.part.lower() or comp.part.lower().startswith("r_pot")
+    return (
+        comp.ref.startswith("RV")
+        or "potentiometer" in comp.part.lower()
+        or comp.part.lower().startswith("r_pot")
+    )
 
 
 def _is_capacitor(comp: ComponentRecord) -> bool:
@@ -265,7 +270,10 @@ def _is_diode(comp: ComponentRecord) -> bool:
         return False
     if comp.part.upper() == "LED" or comp.value.upper().startswith("LED"):
         return False
-    return bool(re.match(r"^(?:D|VD|CR)\d", comp.ref.upper())) or "diode" in comp.lib.lower()
+    return (
+        bool(re.match(r"^(?:D|VD|CR)\d", comp.ref.upper()))
+        or "diode" in comp.lib.lower()
+    )
 
 
 def _is_bjt(comp: ComponentRecord) -> bool:
@@ -295,7 +303,9 @@ def _is_opamp_or_ic(comp: ComponentRecord) -> bool:
 
 
 def _is_power_connector(comp: ComponentRecord) -> bool:
-    haystack = f"{comp.ref} {comp.value} {comp.part} {comp.footprint} {comp.description}"
+    haystack = (
+        f"{comp.ref} {comp.value} {comp.part} {comp.footprint} {comp.description}"
+    )
     return bool(_POWER_CONN_RE.search(haystack))
 
 
@@ -306,14 +316,17 @@ def _is_power_entry_companion(comp: ComponentRecord) -> bool:
     if _is_capacitor(comp):
         return True
     haystack = f"{comp.value} {comp.part} {comp.footprint} {comp.description}"
-    if re.match(r"^(?:F\d|PTC\d|RT\d)", comp.ref, re.IGNORECASE) or _FUSE_OR_PTC_RE.search(haystack):
+    if re.match(
+        r"^(?:F\d|PTC\d|RT\d)", comp.ref, re.IGNORECASE
+    ) or _FUSE_OR_PTC_RE.search(haystack):
         return True
-    if re.match(r"^(?:FB\d|L\d)", comp.ref, re.IGNORECASE) or _FERRITE_OR_IND_RE.search(haystack):
-        return True
-    return False
+    return bool(
+        re.match(r"^(?:FB\d|L\d)", comp.ref, re.IGNORECASE)
+        or _FERRITE_OR_IND_RE.search(haystack)
+    )
 
 
-def _is_high_leakage_diode(comp: ComponentRecord) -> Optional[dict[str, Any]]:
+def _is_high_leakage_diode(comp: ComponentRecord) -> dict[str, Any] | None:
     """Return leakage/capacitance specs if *comp* is a high-leakage or high-Cjo diode."""
     if not _is_diode(comp):
         return None
@@ -327,21 +340,22 @@ def _is_high_leakage_diode(comp: ComponentRecord) -> Optional[dict[str, Any]]:
         if not up:
             continue
         for prefix, spec in HIGH_LEAKAGE_DIODES.items():
-            if up.startswith(prefix) or prefix in up:
-                if spec["ir_ua"] > 1.0 or spec["cjo_pf"] > 20.0:
-                    return dict(spec, matched_key=prefix)
+            if (up.startswith(prefix) or prefix in up) and (
+                spec["ir_ua"] > 1.0 or spec["cjo_pf"] > 20.0
+            ):
+                return dict(spec, matched_key=prefix)
     return None
 
 
-def _is_low_z_pin(pin: NetPin, comp: Optional[ComponentRecord]) -> bool:
+def _is_low_z_pin(pin: NetPin, comp: ComponentRecord | None) -> bool:
     """Return True if *pin* is an active low-impedance output (e.g. op-amp output)."""
     if pin.pintype in ("output", "power_out"):
         return True
-    if comp is not None and _is_opamp_or_ic(comp):
-        # Standard quad/dual op-amp output pins when pinfunction is empty or output-like
-        if pin.pinfunction.upper() in ("OUT", "VO", "VOUT"):
-            return True
-    return False
+    return bool(
+        comp is not None
+        and _is_opamp_or_ic(comp)
+        and pin.pinfunction.upper() in ("OUT", "VO", "VOUT")
+    )
 
 
 def _is_virtual_ground_net(net_name: str, nl: Netlist) -> bool:
@@ -354,9 +368,7 @@ def _is_virtual_ground_net(net_name: str, nl: Netlist) -> bool:
         comp = nl.components.get(node.ref)
         if comp is None or not _is_opamp_or_ic(comp):
             continue
-        if node.pinfunction == "-" or (
-            node.pintype == "input" and "--" in net_name
-        ):
+        if node.pinfunction == "-" or (node.pintype == "input" and "--" in net_name):
             has_inv_in = True
             break
     if not has_inv_in:
@@ -369,11 +381,13 @@ def _is_virtual_ground_net(net_name: str, nl: Netlist) -> bool:
         if _is_low_z_pin(node, comp):
             return True
         if _is_resistor(comp) or _is_potentiometer(comp):
-            for pnum, other_net in comp.pins.items():
+            for other_net in comp.pins.values():
                 if other_net == net_name:
                     continue
                 other = nl.nets.get(other_net)
-                if other and any(_is_low_z_pin(n, nl.components.get(n.ref)) for n in other.nodes):
+                if other and any(
+                    _is_low_z_pin(n, nl.components.get(n.ref)) for n in other.nodes
+                ):
                     return True
     return False
 
@@ -423,10 +437,16 @@ def _estimate_dc_impedance(
     """
     excluded = exclude_refs or set()
 
-    def _walk(net_name: str, depth: int, visited_nets: frozenset[str]) -> tuple[float, list[str]]:
+    def _walk(
+        net_name: str, depth: int, visited_nets: frozenset[str]
+    ) -> tuple[float, list[str]]:
         if _is_power_net(net_name):
             return 0.0, []
-        if include_virtual_gnd and net_name != start_net and _is_virtual_ground_net(net_name, nl):
+        if (
+            include_virtual_gnd
+            and net_name != start_net
+            and _is_virtual_ground_net(net_name, nl)
+        ):
             return 0.0, []
 
         net = nl.nets.get(net_name)
@@ -458,7 +478,9 @@ def _estimate_dc_impedance(
                 r_val = parse_eng_value(comp.value)
                 if r_val is None or r_val <= 0:
                     continue
-                other_nets = [n for p, n in comp.pins.items() if p != node.pin and n != net_name]
+                other_nets = [
+                    n for p, n in comp.pins.items() if p != node.pin and n != net_name
+                ]
                 for other in other_nets:
                     if other in visited_nets:
                         continue
@@ -473,8 +495,12 @@ def _estimate_dc_impedance(
                 if r_pot is None or r_pot <= 0:
                     continue
                 # Rheostat (2 pins tied) or 3-pin pot: use half-pot worst-case for wiper, full for end
-                other_nets = sorted({n for p, n in comp.pins.items() if p != node.pin and n != net_name})
-                r_step = (r_pot * 0.5) if node.pin == "2" and len(other_nets) == 2 else r_pot
+                other_nets = sorted(
+                    {n for p, n in comp.pins.items() if p != node.pin and n != net_name}
+                )
+                r_step = (
+                    (r_pot * 0.5) if node.pin == "2" and len(other_nets) == 2 else r_pot
+                )
                 for other in other_nets:
                     if other in visited_nets:
                         continue
@@ -525,7 +551,11 @@ def _check_asv001(nl: Netlist, max_settling_s: float) -> list[AuditFinding]:
             if not math.isfinite(z_shunt) or z_shunt <= 0:
                 continue
             # Skip side driven directly by an op-amp output (no shunt resistor)
-            if z_shunt <= 150.0 and all(_is_opamp_or_ic(nl.components[r]) for r in shunt_refs if r in nl.components):
+            if z_shunt <= 150.0 and all(
+                _is_opamp_or_ic(nl.components[r])
+                for r in shunt_refs
+                if r in nl.components
+            ):
                 continue
 
             tau = z_shunt * c_val
@@ -581,11 +611,17 @@ def _check_asv002(nl: Netlist, high_z_ohms: float) -> list[AuditFinding]:
             if _is_power_input_net(sig_net, nl):
                 continue
 
-            z_dc, shunt_refs = _estimate_dc_impedance(sig_net, nl, exclude_refs={ref}, max_depth=4)
+            z_dc, shunt_refs = _estimate_dc_impedance(
+                sig_net, nl, exclude_refs={ref}, max_depth=4
+            )
             if z_dc < high_z_ohms:
                 continue
 
-            z_display = "unbounded (open/AC-coupled at DC)" if not math.isfinite(z_dc) else f"{z_dc:.4g} Ω"
+            z_display = (
+                "unbounded (open/AC-coupled at DC)"
+                if not math.isfinite(z_dc)
+                else f"{z_dc:.4g} Ω"
+            )
             findings.append(
                 AuditFinding(
                     rule_id="ASV-002",
@@ -599,7 +635,9 @@ def _check_asv002(nl: Netlist, high_z_ohms: float) -> list[AuditFinding]:
                     ),
                     metrics={
                         "diode_ref": ref,
-                        "diode_part": comp.properties.get("MPN") or comp.value or comp.part,
+                        "diode_part": comp.properties.get("MPN")
+                        or comp.value
+                        or comp.part,
                         "ir_ua": spec["ir_ua"],
                         "cjo_pf": spec["cjo_pf"],
                         "z_dc_ohms": z_dc if math.isfinite(z_dc) else "unbounded",
@@ -634,8 +672,12 @@ def _check_asv003(nl: Netlist, min_load_ratio: float) -> list[AuditFinding]:
         if not end1_net or not end3_net:
             continue
 
-        z_end1, _ = _estimate_dc_impedance(end1_net, nl, exclude_refs={ref}, max_depth=2)
-        z_end3, _ = _estimate_dc_impedance(end3_net, nl, exclude_refs={ref}, max_depth=2)
+        z_end1, _ = _estimate_dc_impedance(
+            end1_net, nl, exclude_refs={ref}, max_depth=2
+        )
+        z_end3, _ = _estimate_dc_impedance(
+            end3_net, nl, exclude_refs={ref}, max_depth=2
+        )
         if not (math.isfinite(z_end1) and math.isfinite(z_end3)):
             continue
         # Worst-case Thevenin Z_out at center wiper (50%)
@@ -643,7 +685,9 @@ def _check_asv003(nl: Netlist, min_load_ratio: float) -> list[AuditFinding]:
         if not math.isfinite(z_out) or z_out <= 0:
             continue
 
-        z_in, load_refs = _estimate_dc_impedance(wiper_net, nl, exclude_refs={ref}, max_depth=3)
+        z_in, load_refs = _estimate_dc_impedance(
+            wiper_net, nl, exclude_refs={ref}, max_depth=3
+        )
         if not math.isfinite(z_in) or z_in <= 0:
             continue
         ratio = z_in / z_out
@@ -710,7 +754,9 @@ def _check_asv003(nl: Netlist, min_load_ratio: float) -> list[AuditFinding]:
             b_is_gnd_or_vg = _is_gnd_net(net_b) or _is_virtual_ground_net(net_b, nl)
             if a_is_gnd_or_vg != b_is_gnd_or_vg:
                 src_r, z_out, load_r, z_in = (
-                    (r_b, val_b, r_a, val_a) if a_is_gnd_or_vg else (r_a, val_a, r_b, val_b)
+                    (r_b, val_b, r_a, val_a)
+                    if a_is_gnd_or_vg
+                    else (r_a, val_a, r_b, val_b)
                 )
                 ratio = z_in / z_out
                 if ratio < min_load_ratio:
@@ -743,12 +789,24 @@ def _check_asv003(nl: Netlist, min_load_ratio: float) -> list[AuditFinding]:
         # Case 2b: 2-resistor divider (1 to power/source, 1 to GND) + 3rd load resistor to virtual-GND/downstream
         if len(res_nodes) >= 3:
             to_gnd = [(c, v, o) for c, v, o in res_nodes if _is_gnd_net(o)]
-            to_rail = [(c, v, o) for c, v, o in res_nodes if _is_power_net(o) and not _is_gnd_net(o)]
-            to_vg = [(c, v, o) for c, v, o in res_nodes if _is_virtual_ground_net(o, nl)]
+            to_rail = [
+                (c, v, o)
+                for c, v, o in res_nodes
+                if _is_power_net(o) and not _is_gnd_net(o)
+            ]
+            to_vg = [
+                (c, v, o) for c, v, o in res_nodes if _is_virtual_ground_net(o, nl)
+            ]
             if to_gnd and to_rail and to_vg:
-                z_out = _parallel([v for _, v, _ in to_gnd] + [v for _, v, _ in to_rail])
+                z_out = _parallel(
+                    [v for _, v, _ in to_gnd] + [v for _, v, _ in to_rail]
+                )
                 z_in = _parallel([v for _, v, _ in to_vg])
-                if z_out > 0 and math.isfinite(z_in) and (z_in / z_out) < min_load_ratio:
+                if (
+                    z_out > 0
+                    and math.isfinite(z_in)
+                    and (z_in / z_out) < min_load_ratio
+                ):
                     ratio = z_in / z_out
                     reported_nets.add(net_name)
                     div_refs = [c.ref for c, _, _ in to_rail + to_gnd]
@@ -785,7 +843,7 @@ def _norm_mpn(text: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", text.upper())
 
 
-def _mpn_match_score(query: str, candidate: str) -> Optional[tuple[int, int]]:
+def _mpn_match_score(query: str, candidate: str) -> tuple[int, int] | None:
     if not query or not candidate:
         return None
     if query == candidate:
@@ -797,7 +855,7 @@ def _mpn_match_score(query: str, candidate: str) -> Optional[tuple[int, int]]:
     return None
 
 
-def _parse_voltage_number(raw: Any) -> Optional[float]:
+def _parse_voltage_number(raw: Any) -> float | None:
     if isinstance(raw, (int, float)) and not isinstance(raw, bool):
         return abs(float(raw))
     if isinstance(raw, dict):
@@ -814,7 +872,9 @@ def _parse_voltage_number(raw: Any) -> Optional[float]:
     return None
 
 
-def _lookup_bjt_vebo_max(project_dir: Optional[Path], comp: ComponentRecord) -> Optional[float]:
+def _lookup_bjt_vebo_max(
+    project_dir: Path | None, comp: ComponentRecord
+) -> float | None:
     """Look up v1.4 ``transistor.vebo_max`` from ``<project_dir>/datasheets/extracted/*.json``."""
     if project_dir is None:
         return None
@@ -830,8 +890,8 @@ def _lookup_bjt_vebo_max(project_dir: Optional[Path], comp: ComponentRecord) -> 
     if not queries:
         return None
 
-    best_score: Optional[tuple[int, int]] = None
-    best_vebo: Optional[float] = None
+    best_score: tuple[int, int] | None = None
+    best_vebo: float | None = None
 
     for jf in sorted(ext_dir.glob("*.json")):
         if jf.name.endswith(".plan.json"):
@@ -855,7 +915,7 @@ def _lookup_bjt_vebo_max(project_dir: Optional[Path], comp: ComponentRecord) -> 
         if isinstance(source_block, dict) and isinstance(source_block.get("mpn"), str):
             candidates.append(_norm_mpn(source_block["mpn"]))
 
-        file_best: Optional[tuple[int, int]] = None
+        file_best: tuple[int, int] | None = None
         for q in queries:
             for cand in candidates:
                 sc = _mpn_match_score(q, cand)
@@ -873,7 +933,7 @@ def _check_asv004(nl: Netlist, max_opamp_cload_nf: float) -> list[AuditFinding]:
     """ASV-004: Op-amp direct capacitive load (>= threshold) directly or across pot wiper extremes."""
     findings: list[AuditFinding] = []
     min_c_farads = max(0.0, float(max_opamp_cload_nf)) * 1e-9
-    reported: set[tuple[str, str, str, Optional[str]]] = set()
+    reported: set[tuple[str, str, str, str | None]] = set()
 
     for net_name in sorted(nl.nets):
         if _is_power_net(net_name):
@@ -889,8 +949,10 @@ def _check_asv004(nl: Netlist, max_opamp_cload_nf: float) -> list[AuditFinding]:
 
         # BFS from out_net across 0-Ohm pot wiper extremes and < 47 Ohm resistors.
         # Resistors >= 47 Ohm isolate the op-amp output and suppress ASV-004.
-        queue: deque[tuple[str, Optional[str], frozenset[str]]] = deque([(net_name, None, frozenset())])
-        visited_states: set[tuple[str, Optional[str]]] = {(net_name, None)}
+        queue: deque[tuple[str, str | None, frozenset[str]]] = deque(
+            [(net_name, None, frozenset())]
+        )
+        visited_states: set[tuple[str, str | None]] = {(net_name, None)}
 
         while queue:
             cur_net_name, via_pot, used_pots = queue.popleft()
@@ -986,9 +1048,11 @@ def _check_asv004(nl: Netlist, max_opamp_cload_nf: float) -> list[AuditFinding]:
     return findings
 
 
-def _bjt_base_emitter_nets(comp: ComponentRecord, nl: Netlist) -> tuple[Optional[str], Optional[str]]:
-    base_net: Optional[str] = None
-    emitter_net: Optional[str] = None
+def _bjt_base_emitter_nets(
+    comp: ComponentRecord, nl: Netlist
+) -> tuple[str | None, str | None]:
+    base_net: str | None = None
+    emitter_net: str | None = None
     for pnum, net_name in comp.pins.items():
         net = nl.nets.get(net_name)
         if net is None:
@@ -1012,7 +1076,7 @@ def _bjt_base_emitter_nets(comp: ComponentRecord, nl: Netlist) -> tuple[Optional
     return base_net, emitter_net
 
 
-def _check_asv005(nl: Netlist, project_dir: Optional[Path] = None) -> list[AuditFinding]:
+def _check_asv005(nl: Netlist, project_dir: Path | None = None) -> list[AuditFinding]:
     """ASV-005 (info): BJT reverse V_EBO clamp advisory when driven from op-amp or bipolar stage."""
     findings: list[AuditFinding] = []
     has_bipolar_rails = any(_is_negative_rail(n) for n in nl.nets)
@@ -1051,15 +1115,21 @@ def _check_asv005(nl: Netlist, project_dir: Optional[Path] = None) -> list[Audit
                 c = nl.components.get(node.ref)
                 if c is None or c.dnp or c.ref == comp.ref:
                     continue
-                if _is_opamp_or_ic(c) and _is_low_z_pin(node, c):
+                if (
+                    _is_opamp_or_ic(c)
+                    and _is_low_z_pin(node, c)
+                    or has_bipolar_rails
+                    and _is_opamp_or_ic(c)
+                ):
                     if c.ref not in driver_refs:
                         driver_refs.append(c.ref)
-                elif has_bipolar_rails and _is_opamp_or_ic(c):
-                    if c.ref not in driver_refs:
-                        driver_refs.append(c.ref)
-                elif depth < 2 and (_is_resistor(c) or _is_capacitor(c) or _is_potentiometer(c)):
+                elif depth < 2 and (
+                    _is_resistor(c) or _is_capacitor(c) or _is_potentiometer(c)
+                ):
                     # Skip shunt caps tied to power/GND
-                    if _is_capacitor(c) and any(_is_power_net(n) for n in c.pins.values()):
+                    if _is_capacitor(c) and any(
+                        _is_power_net(n) for n in c.pins.values()
+                    ):
                         continue
                     for p, other in c.pins.items():
                         if p == node.pin or not other or other in visited:
@@ -1121,8 +1191,8 @@ def audit_netlist(
     high_z_ohms: float = 100_000.0,
     min_load_ratio: float = 10.0,
     max_opamp_cload_nf: float = 1.0,
-    project_dir: Optional[Path | str] = None,
-    analysis_json: Optional[dict[str, Any]] = None,
+    project_dir: Path | str | None = None,
+    analysis_json: dict[str, Any] | None = None,
     schematic_label: str = "<netlist>",
 ) -> AuditReport:
     """Run ASV-001..ASV-005 cross-stage static checks on an in-memory :class:`Netlist`."""
@@ -1163,8 +1233,8 @@ def audit_netlist(
 def audit_schematic(
     sch_path: Path | str,
     *,
-    netlist_obj: Optional[Netlist] = None,
-    analysis_json_path: Optional[Path | str] = None,
+    netlist_obj: Netlist | None = None,
+    analysis_json_path: Path | str | None = None,
     max_settling_s: float = 1.0,
     high_z_ohms: float = 100_000.0,
     min_load_ratio: float = 10.0,
@@ -1179,7 +1249,7 @@ def audit_schematic(
     else:
         nl = netlist_obj
 
-    analysis_data: Optional[dict[str, Any]] = None
+    analysis_data: dict[str, Any] | None = None
     if analysis_json_path is not None:
         aj_path = Path(analysis_json_path)
         if not aj_path.is_file():
@@ -1200,8 +1270,10 @@ def audit_schematic(
 
 def _format_human_report(report: AuditReport) -> str:
     lines = [
-        f"stage_audit: {report.schematic} [{report.status.upper()}] "
-        f"(errors={report.summary['error']}, warnings={report.summary['warn']}, info={report.summary['info']})",
+        (
+            f"stage_audit: {report.schematic} [{report.status.upper()}] "
+            f"(errors={report.summary['error']}, warnings={report.summary['warn']}, info={report.summary['info']})"
+        ),
     ]
     if not report.findings:
         lines.append("  No cross-stage boundary findings.")
@@ -1260,7 +1332,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = build_arg_parser()
     args = parser.parse_args(argv)
     try:
@@ -1272,7 +1344,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             min_load_ratio=args.min_load_ratio,
             max_opamp_cload_nf=args.max_opamp_cload_nf,
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         if args.json:
             print(json.dumps({"status": "error", "error": str(exc)}, indent=2))
         else:

@@ -949,7 +949,6 @@ def generate_panel_kicad_pcb(
         fp.SetFPID(pn.LIB_ID("Eurorack", fp_name))
         fp.SetReference(ref)
         fp.SetValue(value)
-        fp.SetPosition(_pt(x, y))
         fp.SetBoardOnly(True)
         fp.SetExcludedFromBOM(True)
         fp.SetExcludedFromPosFiles(True)
@@ -974,6 +973,7 @@ def generate_panel_kicad_pcb(
             lset.AddLayer(pn.B_Mask)
         pad.SetLayerSet(lset)
         fp.Add(pad)
+        fp.SetPosition(_pt(x, y))
         board.Add(fp)
 
     def _add_pth_gnd_fp(
@@ -989,7 +989,6 @@ def generate_panel_kicad_pcb(
         fp.SetFPID(pn.LIB_ID("Eurorack", fp_name))
         fp.SetReference(ref)
         fp.SetValue(value)
-        fp.SetPosition(_pt(x, y))
         fp.SetBoardOnly(True)
         fp.SetExcludedFromBOM(True)
         fp.SetExcludedFromPosFiles(True)
@@ -1011,6 +1010,7 @@ def generate_panel_kicad_pcb(
         if gnd_net is not None:
             pad.SetNet(gnd_net)
         fp.Add(pad)
+        fp.SetPosition(_pt(x, y))
         board.Add(fp)
 
     # 2. M3 oval mounting slots (3.2 mm x 5.5 mm NPTH, FP_BOARD_ONLY)
@@ -1119,7 +1119,7 @@ def generate_panel_kicad_pcb(
                 zone.SetAssignedPriority(1)
             elif hasattr(zone, "SetPriority"):
                 zone.SetPriority(1)
-            zone.SetLocalClearance(pn.FromMM(0.4))
+            zone.SetLocalClearance(pn.FromMM(0.55))
             zone.SetMinThickness(pn.FromMM(0.25))
             if hasattr(pn, "ZONE_CONNECTION_FULL"):
                 zone.SetPadConnection(pn.ZONE_CONNECTION_FULL)
@@ -1136,12 +1136,16 @@ def generate_panel_kicad_pcb(
                 outline.Append(pn.FromMM(zx), pn.FromMM(zy))
             board.Add(zone)
 
-        board.BuildConnectivity()
-        filler = pn.ZONE_FILLER(board)
-        filler.Fill(board.Zones())
-        board.BuildConnectivity()
-
     pn.SaveBoard(str(target), board)
+    if use_gnd_pour:
+        # KiCad 10 NewBoard() requires a SaveBoard -> LoadBoard round-trip before
+        # ZONE_FILLER clears newly added NPTH pads and oblong mounting slots.
+        reloaded = pn.LoadBoard(str(target))
+        reloaded.BuildConnectivity()
+        filler = pn.ZONE_FILLER(reloaded)
+        filler.Fill(reloaded.Zones())
+        reloaded.BuildConnectivity()
+        pn.SaveBoard(str(target), reloaded)
     return target
 
 

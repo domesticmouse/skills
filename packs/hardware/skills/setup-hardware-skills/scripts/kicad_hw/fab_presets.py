@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 _EPS = 1e-9
 
@@ -132,24 +132,24 @@ def get_preset(name: str) -> FabPreset:
 class ProjectDesignRules:
     """Design rules and netclass settings parsed from a ``.kicad_pro`` file."""
 
-    min_track_width_mm: Optional[float] = None
-    min_clearance_mm: Optional[float] = None
-    min_via_diameter_mm: Optional[float] = None
-    min_via_drill_mm: Optional[float] = None
-    min_via_annular_width_mm: Optional[float] = None
-    min_copper_edge_clearance_mm: Optional[float] = None
-    min_hole_clearance_mm: Optional[float] = None
-    min_hole_to_hole_mm: Optional[float] = None
-    min_text_height_mm: Optional[float] = None
-    min_text_thickness_mm: Optional[float] = None
-    default_track_width_mm: Optional[float] = None
-    default_clearance_mm: Optional[float] = None
-    default_via_diameter_mm: Optional[float] = None
-    default_via_drill_mm: Optional[float] = None
+    min_track_width_mm: float | None = None
+    min_clearance_mm: float | None = None
+    min_via_diameter_mm: float | None = None
+    min_via_drill_mm: float | None = None
+    min_via_annular_width_mm: float | None = None
+    min_copper_edge_clearance_mm: float | None = None
+    min_hole_clearance_mm: float | None = None
+    min_hole_to_hole_mm: float | None = None
+    min_text_height_mm: float | None = None
+    min_text_thickness_mm: float | None = None
+    default_track_width_mm: float | None = None
+    default_clearance_mm: float | None = None
+    default_via_diameter_mm: float | None = None
+    default_via_drill_mm: float | None = None
     net_classes: dict[str, dict[str, float]] = field(default_factory=dict)
 
 
-def _opt_float(mapping: dict[str, Any], key: str) -> Optional[float]:
+def _opt_float(mapping: dict[str, Any], key: str) -> float | None:
     val = mapping.get(key)
     if val is None:
         return None
@@ -162,11 +162,7 @@ def _opt_float(mapping: dict[str, Any], key: str) -> Optional[float]:
 def read_kicad_pro_rules(pro_path: Path | str) -> ProjectDesignRules:
     """Read board design rules and net classes from a KiCad 10 ``.kicad_pro`` JSON file."""
     data = json.loads(Path(pro_path).read_text(encoding="utf-8"))
-    rules_dict = (
-        data.get("board", {})
-        .get("design_settings", {})
-        .get("rules", {})
-    )
+    rules_dict = data.get("board", {}).get("design_settings", {}).get("rules", {})
     if not isinstance(rules_dict, dict):
         rules_dict = {}
 
@@ -194,7 +190,9 @@ def read_kicad_pro_rules(pro_path: Path | str) -> ProjectDesignRules:
         min_via_diameter_mm=_opt_float(rules_dict, "min_via_diameter"),
         min_via_drill_mm=_opt_float(rules_dict, "min_through_hole_diameter"),
         min_via_annular_width_mm=_opt_float(rules_dict, "min_via_annular_width"),
-        min_copper_edge_clearance_mm=_opt_float(rules_dict, "min_copper_edge_clearance"),
+        min_copper_edge_clearance_mm=_opt_float(
+            rules_dict, "min_copper_edge_clearance"
+        ),
         min_hole_clearance_mm=_opt_float(rules_dict, "min_hole_clearance"),
         min_hole_to_hole_mm=_opt_float(rules_dict, "min_hole_to_hole"),
         min_text_height_mm=_opt_float(rules_dict, "min_text_height"),
@@ -217,12 +215,24 @@ def validate_rules_against_preset(
         ("min_clearance", rules.min_clearance_mm, p.min_clearance_mm),
         ("min_via_diameter", rules.min_via_diameter_mm, p.min_via_diameter_mm),
         ("min_through_hole_diameter", rules.min_via_drill_mm, p.min_via_drill_mm),
-        ("min_via_annular_width", rules.min_via_annular_width_mm, p.min_via_annular_width_mm),
-        ("min_copper_edge_clearance", rules.min_copper_edge_clearance_mm, p.min_copper_edge_clearance_mm),
+        (
+            "min_via_annular_width",
+            rules.min_via_annular_width_mm,
+            p.min_via_annular_width_mm,
+        ),
+        (
+            "min_copper_edge_clearance",
+            rules.min_copper_edge_clearance_mm,
+            p.min_copper_edge_clearance_mm,
+        ),
         ("min_hole_clearance", rules.min_hole_clearance_mm, p.min_hole_clearance_mm),
         ("min_hole_to_hole", rules.min_hole_to_hole_mm, p.min_hole_to_hole_mm),
         ("min_text_height", rules.min_text_height_mm, p.min_silk_text_height_mm),
-        ("min_text_thickness", rules.min_text_thickness_mm, p.min_silk_text_thickness_mm),
+        (
+            "min_text_thickness",
+            rules.min_text_thickness_mm,
+            p.min_silk_text_thickness_mm,
+        ),
         ("Default.track_width", rules.default_track_width_mm, p.min_track_width_mm),
         ("Default.clearance", rules.default_clearance_mm, p.min_clearance_mm),
         ("Default.via_diameter", rules.default_via_diameter_mm, p.min_via_diameter_mm),
@@ -284,7 +294,7 @@ def seed_kicad_pro_rules(
     if update_default_netclass:
         net_settings = data.setdefault("net_settings", {})
         classes = net_settings.setdefault("classes", [])
-        default_cls: Optional[dict[str, Any]] = None
+        default_cls: dict[str, Any] | None = None
         for cls in classes:
             if isinstance(cls, dict) and cls.get("name") == "Default":
                 default_cls = cls

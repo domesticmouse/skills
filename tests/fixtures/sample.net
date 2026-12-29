@@ -1,0 +1,168 @@
+(export
+	(version "E")
+	(design
+		(source "/tmp/synthetic/design.kicad_sch")
+		(date "2026-12-21T10:00:00")
+		(tool "Eeschema 10.0.1")
+		(sheet
+			(number "1")
+			(name "/")
+			(tstamps "/")
+		)
+		(sheet
+			(number "2")
+			(name "/Filter/")
+			(tstamps "/22222222/")
+		)
+	)
+	(components
+		(comp
+			(ref "U1")
+			(value "TL074H")
+			(footprint "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm")
+			(fields
+				(field
+					(name "LCSC") "C2878713")
+				(field
+					(name "MPN") "TL074HIDR")
+				(field
+					(name "Manufacturer") "Texas Instruments")
+				(field
+					(name "JLCPCB_Class") "extended")
+				(field
+					(name "Footprint") "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm")
+			)
+			(libsource
+				(lib "Amplifier_Operational")
+				(part "TL074")
+				(description "Quad Low-Noise JFET-Input Operational Amplifiers")
+			)
+			(property
+				(name "LCSC")
+				(value "C2878713")
+			)
+			(property
+				(name "MPN")
+				(value "TL074HIDR")
+			)
+			(property
+				(name "Manufacturer")
+				(value "Texas Instruments")
+			)
+			(property
+				(name "JLCPCB_Class")
+				(value "extended")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "u1-unit-a" "u1-unit-b" "u1-unit-c" "u1-unit-d" "u1-unit-e")
+		)
+		(comp
+			(ref "R1")
+			(value "10k")
+			(footprint "Resistor_SMD:R_0805_2012Metric")
+			(fields
+				(field
+					(name "LCSC") "C17414")
+				(field
+					(name "MPN") "0805W8F1002T5E")
+				(field
+					(name "JLCPCB_Class") "basic")
+			)
+			(libsource
+				(lib "Device")
+				(part "R")
+				(description "Resistor")
+			)
+			(property
+				(name "LCSC")
+				(value "C17414")
+			)
+			(sheetpath
+				(names "/Filter/")
+				(tstamps "/22222222/")
+			)
+			(tstamps "/22222222/r1-uuid")
+		)
+		(comp
+			(ref "R_DNP")
+			(value "0R")
+			(footprint "Resistor_SMD:R_0805_2012Metric")
+			(libsource
+				(lib "Device")
+				(part "R")
+				(description "Resistor")
+			)
+			(property
+				(name "dnp")
+				(value "")
+			)
+			(property
+				(name "exclude_from_bom")
+				(value "")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "rdnp-uuid")
+		)
+	)
+	(nets
+		(net
+			(code "1")
+			(name "+12V")
+			(class "Power")
+			(node
+				(ref "U1")
+				(pin "4")
+				(pinfunction "V+")
+				(pintype "power_in")
+			)
+		)
+		(net
+			(code "2")
+			(name "GND")
+			(class "Power")
+			(node
+				(ref "R1")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "U1")
+				(pin "11")
+				(pinfunction "V-")
+				(pintype "power_in")
+			)
+		)
+		(net
+			(code "3")
+			(name "/Filter/STAGE_OUT")
+			(class "Default")
+			(node
+				(ref "R1")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "R_DNP")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U1")
+				(pin "1")
+				(pintype "output")
+			)
+			(node
+				(ref "U1")
+				(pin "5")
+				(pinfunction "+")
+				(pintype "input")
+			)
+		)
+	)
+)

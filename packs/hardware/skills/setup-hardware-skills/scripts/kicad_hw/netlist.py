@@ -9,7 +9,6 @@ from __future__ import annotations
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
 
 from . import sexp, toolchain
 
@@ -63,7 +62,7 @@ class Netlist:
     source: str = ""
     tool: str = ""
 
-    def pin_net(self, ref: str, pin: str) -> Optional[str]:
+    def pin_net(self, ref: str, pin: str) -> str | None:
         """Return the net name connected to *ref* pin *pin*, or None."""
         comp = self.components.get(ref)
         if comp is None:
@@ -80,7 +79,7 @@ class Netlist:
         return sorted({node.ref for node in self.net_pins(net_name)})
 
 
-def _is_flag_property_enabled(value: Optional[str]) -> bool:
+def _is_flag_property_enabled(value: str | None) -> bool:
     """KiCad netlist boolean marker properties use empty value '' or truthy string."""
     if value is None:
         return True
@@ -90,7 +89,7 @@ def _is_flag_property_enabled(value: Optional[str]) -> bool:
     return cleaned not in _FALSY_FLAGS
 
 
-def _parse_component(comp_node: list) -> Optional[ComponentRecord]:
+def _parse_component(comp_node: list) -> ComponentRecord | None:
     ref = sexp.atom(comp_node, "ref")
     if not ref:
         return None
@@ -240,9 +239,7 @@ def parse_netlist_sexp(text: str) -> Netlist:
     return Netlist(components=components, nets=nets, source=source, tool=tool)
 
 
-def export_netlist(
-    sch_path: Path | str, *, timeout: Optional[float] = 60.0
-) -> Netlist:
+def export_netlist(sch_path: Path | str, *, timeout: float | None = 60.0) -> Netlist:
     """Export *sch_path* via ``kicad-cli sch export netlist --format kicadsexpr`` and parse it."""
     sch = Path(sch_path).resolve()
     if not sch.is_file():

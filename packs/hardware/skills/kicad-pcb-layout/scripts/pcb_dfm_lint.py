@@ -24,16 +24,17 @@ import json
 import math
 import re
 import sys
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
-import _hw_path  # noqa: E402, F401
-from kicad_hw import fab_presets, mechanical_anchors, sexp  # noqa: E402
+import _hw_path  # noqa: F401
+from kicad_hw import fab_presets, mechanical_anchors, sexp
 
 _EPS = 1e-6
 _COURTYARD_EDGE_CLEARANCE_MM = 0.50
@@ -81,11 +82,11 @@ class DfmFinding:
     ref: str = ""
     pad: str = ""
     layer: str = ""
-    x_mm: Optional[float] = None
-    y_mm: Optional[float] = None
-    measured_mm: Optional[float] = None
-    limit_mm: Optional[float] = None
-    center_in_pad: Optional[bool] = None
+    x_mm: float | None = None
+    y_mm: float | None = None
+    measured_mm: float | None = None
+    limit_mm: float | None = None
+    center_in_pad: bool | None = None
 
 
 @dataclass
@@ -123,7 +124,7 @@ class DfmReport:
 # ---------------------------------------------------------------------------
 
 
-def _parse_capacitance_uf(value: str) -> Optional[float]:
+def _parse_capacitance_uf(value: str) -> float | None:
     """Parse a capacitor Value string (e.g. ``100nF``, ``10uF``, ``2u2``) into microfarads."""
     if not value:
         return None
@@ -194,7 +195,9 @@ def _segments_intersect(
     b1: tuple[float, float],
     b2: tuple[float, float],
 ) -> bool:
-    def _ccw(p: tuple[float, float], q: tuple[float, float], r: tuple[float, float]) -> float:
+    def _ccw(
+        p: tuple[float, float], q: tuple[float, float], r: tuple[float, float]
+    ) -> float:
         return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
 
     d1, d2 = _ccw(a1, a2, b1), _ccw(a1, a2, b2)
@@ -225,7 +228,9 @@ def _segment_intersects_polygon(
 ) -> bool:
     if len(polygon) < 3:
         return False
-    if _point_in_polygon(p1[0], p1[1], polygon) or _point_in_polygon(p2[0], p2[1], polygon):
+    if _point_in_polygon(p1[0], p1[1], polygon) or _point_in_polygon(
+        p2[0], p2[1], polygon
+    ):
         return True
     n = len(polygon)
     for i in range(n):
@@ -236,7 +241,10 @@ def _segment_intersects_polygon(
 
 def _extract_board_edges(
     root: list[Any],
-) -> tuple[list[tuple[tuple[float, float], tuple[float, float]]], Optional[tuple[float, float, float, float]]]:
+) -> tuple[
+    list[tuple[tuple[float, float], tuple[float, float]]],
+    tuple[float, float, float, float] | None,
+]:
     """Extract Edge.Cuts segments and overall board bounding box."""
     edges: list[tuple[tuple[float, float], tuple[float, float]]] = []
     xs: list[float] = []
@@ -303,7 +311,7 @@ def _extract_keepouts(root: list[Any]) -> list[dict[str, Any]]:
     def _parse_zone(
         zone: list[Any],
         source: str,
-        fp_xform: Optional[tuple[float, float, float]] = None,
+        fp_xform: tuple[float, float, float] | None = None,
     ) -> None:
         ko = sexp.find_first(zone, "keepout")
         if ko is None:
@@ -357,7 +365,7 @@ def _extract_keepouts(root: list[Any]) -> list[dict[str, Any]]:
 
 def _extract_fp_courtyard_bbox(
     fp: list[Any], fx: float, fy: float, frot: float
-) -> Optional[tuple[float, float, float, float]]:
+) -> tuple[float, float, float, float] | None:
     xs: list[float] = []
     ys: list[float] = []
 
@@ -369,11 +377,19 @@ def _extract_fp_courtyard_bbox(
             st = sexp.find_first(g, "start")
             en = sexp.find_first(g, "end")
             if st and en and len(st) >= 3 and len(en) >= 3:
-                x1, y1 = sexp.as_float(st[1], 0.0) or 0.0, sexp.as_float(st[2], 0.0) or 0.0
-                x2, y2 = sexp.as_float(en[1], 0.0) or 0.0, sexp.as_float(en[2], 0.0) or 0.0
-                corners = [(x1, y1), (x2, y2)] if tag == "fp_line" else [
-                    (x1, y1), (x2, y1), (x2, y2), (x1, y2)
-                ]
+                x1, y1 = (
+                    sexp.as_float(st[1], 0.0) or 0.0,
+                    sexp.as_float(st[2], 0.0) or 0.0,
+                )
+                x2, y2 = (
+                    sexp.as_float(en[1], 0.0) or 0.0,
+                    sexp.as_float(en[2], 0.0) or 0.0,
+                )
+                corners = (
+                    [(x1, y1), (x2, y2)]
+                    if tag == "fp_line"
+                    else [(x1, y1), (x2, y1), (x2, y2), (x1, y2)]
+                )
                 for cx, cy in corners:
                     wx, wy = _local_to_world(fx, fy, frot, cx, cy)
                     xs.append(wx)
@@ -402,7 +418,11 @@ def _extract_fp_courtyard_bbox(
             for xy in sexp.find_all(pts_node, "xy"):
                 if len(xy) >= 3:
                     wx, wy = _local_to_world(
-                        fx, fy, frot, sexp.as_float(xy[1], 0.0) or 0.0, sexp.as_float(xy[2], 0.0) or 0.0
+                        fx,
+                        fy,
+                        frot,
+                        sexp.as_float(xy[1], 0.0) or 0.0,
+                        sexp.as_float(xy[2], 0.0) or 0.0,
                     )
                     xs.append(wx)
                     ys.append(wy)
@@ -434,7 +454,7 @@ def lint_pcb(
     *,
     fab_preset: str = "jlcpcb-2layer-std",
     strict: bool = False,
-    extra_catalog: Optional[Path | str] = None,
+    extra_catalog: Path | str | None = None,
 ) -> DfmReport:
     """Run all pure-Python DFM and Fab Preset checks on *pcb_path*."""
     path = Path(pcb_path).resolve()
@@ -475,7 +495,7 @@ def lint_pcb(
             and sexp.atom(setup, "filling") == "yes"
         )
 
-    edges, board_bbox = _extract_board_edges(root)
+    _edges, board_bbox = _extract_board_edges(root)
     keepouts = _extract_keepouts(root)
 
     # Parse vias
@@ -489,7 +509,9 @@ def lint_pcb(
         vsz = sexp.as_float(sexp.atom(v, "size"), 0.0) or 0.0
         vdr = sexp.as_float(sexp.atom(v, "drill"), 0.0) or 0.0
         lnode = sexp.find_first(v, "layers")
-        vlayers = _expand_layers([str(x) for x in lnode[1:]]) if lnode else {"F.Cu", "B.Cu"}
+        vlayers = (
+            _expand_layers([str(x) for x in lnode[1:]]) if lnode else {"F.Cu", "B.Cu"}
+        )
         vias.append({"x": vx, "y": vy, "size": vsz, "drill": vdr, "layers": vlayers})
 
         # Fab Preset via floor checks
@@ -542,20 +564,23 @@ def lint_pcb(
 
         # KO-001 via keepout check
         for ko in keepouts:
-            if ko["no_vias"] and (vlayers & ko["layers"]):
-                if _circle_intersects_polygon(vx, vy, vsz / 2.0, ko["polygon"]):
-                    errors.append(
-                        DfmFinding(
-                            rule_id="KO-001",
-                            severity="error",
-                            message=(
-                                f"Via at ({vx:.2f}, {vy:.2f}) intrudes into keepout "
-                                f"{ko['source']}"
-                            ),
-                            x_mm=vx,
-                            y_mm=vy,
-                        )
+            if (
+                ko["no_vias"]
+                and (vlayers & ko["layers"])
+                and _circle_intersects_polygon(vx, vy, vsz / 2.0, ko["polygon"])
+            ):
+                errors.append(
+                    DfmFinding(
+                        rule_id="KO-001",
+                        severity="error",
+                        message=(
+                            f"Via at ({vx:.2f}, {vy:.2f}) intrudes into keepout "
+                            f"{ko['source']}"
+                        ),
+                        x_mm=vx,
+                        y_mm=vy,
                     )
+                )
 
         # Fab Preset copper-to-edge check for vias
         if board_bbox is not None:
@@ -607,21 +632,24 @@ def lint_pcb(
             )
 
         for ko in keepouts:
-            if ko["no_tracks"] and layer in ko["layers"]:
-                if _segment_intersects_polygon(p1, p2, ko["polygon"]):
-                    errors.append(
-                        DfmFinding(
-                            rule_id="KO-001",
-                            severity="error",
-                            message=(
-                                f"Track on {layer} from ({p1[0]:.2f},{p1[1]:.2f}) to "
-                                f"({p2[0]:.2f},{p2[1]:.2f}) intrudes into keepout {ko['source']}"
-                            ),
-                            layer=layer,
-                            x_mm=p1[0],
-                            y_mm=p1[1],
-                        )
+            if (
+                ko["no_tracks"]
+                and layer in ko["layers"]
+                and _segment_intersects_polygon(p1, p2, ko["polygon"])
+            ):
+                errors.append(
+                    DfmFinding(
+                        rule_id="KO-001",
+                        severity="error",
+                        message=(
+                            f"Track on {layer} from ({p1[0]:.2f},{p1[1]:.2f}) to "
+                            f"({p2[0]:.2f},{p2[1]:.2f}) intrudes into keepout {ko['source']}"
+                        ),
+                        layer=layer,
+                        x_mm=p1[0],
+                        y_mm=p1[1],
                     )
+                )
 
     # Parse footprints for VP-001, KO-001 (pads), PM-002, DC-001, FD-001
     smd_sides: set[str] = set()
@@ -660,7 +688,9 @@ def lint_pcb(
             pw = sexp.as_float(psz[1], 0.0) if psz and len(psz) >= 3 else 0.0
             ph = sexp.as_float(psz[2], 0.0) if psz and len(psz) >= 3 else 0.0
             lnode = sexp.find_first(p, "layers")
-            players = _expand_layers([str(x) for x in lnode[1:]]) if lnode else {fp_layer}
+            players = (
+                _expand_layers([str(x) for x in lnode[1:]]) if lnode else {fp_layer}
+            )
             pnet_node = sexp.find_first(p, "net")
             pnet = ""
             if pnet_node is not None:
@@ -729,31 +759,34 @@ def lint_pcb(
             if ptype in ("smd", "thru_hole"):
                 pr = max(pw or 0.0, ph or 0.0) / 2.0
                 for ko in keepouts:
-                    if ko["no_pads"] and (players & ko["layers"]):
-                        if _circle_intersects_polygon(wx, wy, pr, ko["polygon"]):
-                            errors.append(
-                                DfmFinding(
-                                    rule_id="KO-001",
-                                    severity="error",
-                                    message=(
-                                        f"Pad {ref}.{pnum} at ({wx:.2f}, {wy:.2f}) intrudes "
-                                        f"into keepout {ko['source']}"
-                                    ),
-                                    ref=ref,
-                                    pad=pnum,
-                                    layer=fp_layer,
-                                    x_mm=wx,
-                                    y_mm=wy,
-                                )
+                    if (
+                        ko["no_pads"]
+                        and (players & ko["layers"])
+                        and _circle_intersects_polygon(wx, wy, pr, ko["polygon"])
+                    ):
+                        errors.append(
+                            DfmFinding(
+                                rule_id="KO-001",
+                                severity="error",
+                                message=(
+                                    f"Pad {ref}.{pnum} at ({wx:.2f}, {wy:.2f}) intrudes "
+                                    f"into keepout {ko['source']}"
+                                ),
+                                ref=ref,
+                                pad=pnum,
+                                layer=fp_layer,
+                                x_mm=wx,
+                                y_mm=wy,
                             )
+                        )
 
         # PM-002: unconditional copper pad-to-edge clearance + scoped courtyard policy
         if board_bbox is not None and not is_fid:
             bx0, by0, bx1, by1 = board_bbox
 
             # 1. Unconditional copper pad-to-edge clearance on EVERY SMD/THT pad
-            min_copper_margin: Optional[float] = None
-            worst_copper_pad: Optional[dict[str, Any]] = None
+            min_copper_margin: float | None = None
+            worst_copper_pad: dict[str, Any] | None = None
             for pr in fp_pad_records:
                 if pr["type"] not in ("smd", "thru_hole"):
                     continue
@@ -822,7 +855,8 @@ def lint_pcb(
                     if (
                         is_anchor
                         and fab_margin is not None
-                        and fab_margin + _EPS >= mechanical_anchors.DEFAULT_FAB_EDGE_MARGIN_MIN_MM
+                        and fab_margin + _EPS
+                        >= mechanical_anchors.DEFAULT_FAB_EDGE_MARGIN_MIN_MM
                         and copper_ok
                     ):
                         copper_desc = (
@@ -873,7 +907,13 @@ def lint_pcb(
             for pr in fp_pad_records:
                 if _PWR_NET_RE.match(pr["net"]) and not _GND_NET_RE.match(pr["net"]):
                     ic_power_pins.append(
-                        {"ref": ref, "pad": pr["num"], "net": pr["net"], "x": pr["x"], "y": pr["y"]}
+                        {
+                            "ref": ref,
+                            "pad": pr["num"],
+                            "net": pr["net"],
+                            "x": pr["x"],
+                            "y": pr["y"],
+                        }
                     )
 
         if (
@@ -968,10 +1008,13 @@ def lint_pcb(
     has_rev_label = False
     for gt in sexp.find_all(root, "gr_text"):
         layer = sexp.atom(gt, "layer") or ""
-        if layer in ("F.SilkS", "B.SilkS") and len(gt) >= 2:
-            if _REV_LABEL_RE.search(str(gt[1])):
-                has_rev_label = True
-                break
+        if (
+            layer in ("F.SilkS", "B.SilkS")
+            and len(gt) >= 2
+            and _REV_LABEL_RE.search(str(gt[1]))
+        ):
+            has_rev_label = True
+            break
     if not has_rev_label:
         _add_warn(
             DfmFinding(
@@ -994,9 +1037,11 @@ def lint_pcb(
 def _format_text(report: DfmReport) -> str:
     status = "PASS" if report.passed else "FAIL"
     lines = [
-        f"PCB DFM Lint [{status}] — {Path(report.board).name} "
-        f"(preset={report.fab_preset}, errors={len(report.errors)}, "
-        f"warnings={len(report.warnings)}, advisories={len(report.advisories)})"
+        (
+            f"PCB DFM Lint [{status}] — {Path(report.board).name} "
+            f"(preset={report.fab_preset}, errors={len(report.errors)}, "
+            f"warnings={len(report.warnings)}, advisories={len(report.advisories)})"
+        )
     ]
     for f in report.errors:
         lines.append(f"  [ERROR] {f.rule_id}: {f.message}")
@@ -1007,7 +1052,7 @@ def _format_text(report: DfmReport) -> str:
     return "\n".join(lines)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Standalone DFM and Fab Preset linter for KiCad 10 .kicad_pcb files."
     )
