@@ -17,9 +17,10 @@ import heapq
 import json
 import math
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any, Callable
 
 LAYER_NAMES: tuple[str, str] = ("F.Cu", "B.Cu")
 LAYER_TO_IDX: dict[str, int] = {"F.Cu": 0, "B.Cu": 1}
@@ -64,6 +65,54 @@ class KeepoutZone:
     source: str = ""
 
 
+def make_qr_keepout_zone(
+    x_mm: float,
+    y_mm: float,
+    *,
+    side: str = "B",
+    size_mm: float = 5.0,
+    margin_mm: float = 0.50,
+    centered: bool = False,
+    no_copperpour: bool = False,
+    source: str = "qr_keepout",
+) -> KeepoutZone:
+    """Create a ``5 x 5 mm`` (``±margin_mm``) QR keepout zone blocking tracks and vias."""
+    if centered:
+        half = float(size_mm) * 0.5
+        x0, y0, x1, y1 = x_mm - half, y_mm - half, x_mm + half, y_mm + half
+    else:
+        x0, y0, x1, y1 = (
+            float(x_mm),
+            float(y_mm),
+            x_mm + float(size_mm),
+            y_mm + float(size_mm),
+        )
+    m = float(margin_mm)
+    x0, y0, x1, y1 = (
+        round(x0 - m, 4),
+        round(y0 - m, 4),
+        round(x1 + m, 4),
+        round(y1 + m, 4),
+    )
+    s = side.strip().upper()
+    if s in ("B", "BACK", "B.CU", "B.SILKS", "B.SILKSCREEN"):
+        layers: tuple[str, ...] = ("B.Cu",)
+    elif s in ("F", "FRONT", "F.CU", "F.SILKS", "F.SILKSCREEN"):
+        layers = ("F.Cu",)
+    elif s in ("BOTH", "FB", "BF", "ALL"):
+        layers = ("F.Cu", "B.Cu")
+    else:
+        raise ValueError(f"Unsupported QR keepout side: {side!r}")
+    return KeepoutZone(
+        polygon=((x0, y0), (x1, y0), (x1, y1), (x0, y1)),
+        layers=layers,
+        no_tracks=True,
+        no_vias=True,
+        no_copperpour=no_copperpour,
+        source=source,
+    )
+
+
 @dataclass(frozen=True)
 class TrackObstacle:
     """An existing pre-routed or locked copper track segment."""
@@ -94,8 +143,8 @@ class NetSpec:
 
     name: str
     pads: tuple[PadObstacle, ...]
-    width_mm: Optional[float] = None
-    clearance_mm: Optional[float] = None
+    width_mm: float | None = None
+    clearance_mm: float | None = None
 
 
 @dataclass(frozen=True)
@@ -125,7 +174,7 @@ class RouteConfig:
     zone_thermal_gap_mm: float = 0.20
     zone_thermal_spoke_width_mm: float = 0.25
 
-    def width_for_net(self, net: str, override: Optional[float] = None) -> float:
+    def width_for_net(self, net: str, override: float | None = None) -> float:
         if override is not None:
             return float(override)
         return float(self.net_widths_mm.get(net, self.track_width_mm))
@@ -140,7 +189,7 @@ class RouteConfig:
         via_cost: float = 6.0,
         bend_cost: float = 0.2,
         max_iterations: int = 30,
-        net_widths_mm: Optional[dict[str, float]] = None,
+        net_widths_mm: dict[str, float] | None = None,
         pour_nets: tuple[str, ...] = ("GND",),
     ) -> RouteConfig:
         """Build a :class:`RouteConfig` from a ``BoardRules`` instance."""
@@ -309,7 +358,7 @@ def compute_euclidean_stencil(
     """Precompute integer ``(dx, dy)`` offsets within exact Euclidean *radius_mm*."""
     if radius_mm <= 0.0 or grid_mm <= 0.0:
         return ((0, 0),)
-    r_cells = int(math.ceil(radius_mm / grid_mm))
+    r_cells = math.ceil(radius_mm / grid_mm)
     r2 = radius_mm * radius_mm
     offsets: list[tuple[int, int]] = []
     for dy in range(-r_cells, r_cells + 1):
@@ -368,8 +417,7 @@ def _point_to_polygon_distance(
         ax, ay = polygon[i]
         bx, by = polygon[(i + 1) % n]
         d = _point_to_segment_dist(x, y, ax, ay, bx, by)
-        if d < best:
-            best = d
+        best = min(best, d)
     return best
 
 
@@ -408,9 +456,7 @@ def _segments_intersect(
         return True
     if abs(d3) <= 1e-9 and _on_seg(b1, a1, b2):
         return True
-    if abs(d4) <= 1e-9 and _on_seg(b1, a2, b2):
-        return True
-    return False
+    return bool(abs(d4) <= 1e-09 and _on_seg(b1, a2, b2))
 
 
 def _segment_to_segment_dist(
@@ -576,8 +622,8 @@ class GridRouter:
         keepouts: Sequence[KeepoutZone] = (),
         tracks: Sequence[TrackObstacle] = (),
         vias: Sequence[ViaObstacle] = (),
-        config: Optional[RouteConfig] = None,
-        board_outline_mm: Optional[Sequence[tuple[float, float]]] = None,
+        config: RouteConfig | None = None,
+        board_outline_mm: Sequence[tuple[float, float]] | None = None,
     ) -> None:
         self.bbox = (
             float(board_bbox_mm[0]),
@@ -596,8 +642,8 @@ class GridRouter:
         g = self.config.grid_mm
         self.origin_x = x0
         self.origin_y = y0
-        self.nx = max(1, int(math.floor((x1 - x0) / g)) + 1)
-        self.ny = max(1, int(math.floor((y1 - y0) / g)) + 1)
+        self.nx = max(1, math.floor((x1 - x0) / g) + 1)
+        self.ny = max(1, math.floor((y1 - y0) / g) + 1)
 
     def cell_to_mm(self, gx: int, gy: int) -> tuple[float, float]:
         g = self.config.grid_mm
@@ -605,8 +651,8 @@ class GridRouter:
 
     def mm_to_cell(self, x_mm: float, y_mm: float) -> tuple[int, int]:
         g = self.config.grid_mm
-        gx = int(round((x_mm - self.origin_x) / g))
-        gy = int(round((y_mm - self.origin_y) / g))
+        gx = round((x_mm - self.origin_x) / g)
+        gy = round((y_mm - self.origin_y) / g)
         gx = max(0, min(self.nx - 1, gx))
         gy = max(0, min(self.ny - 1, gy))
         return (gx, gy)
@@ -638,8 +684,8 @@ class GridRouter:
         layer: str,
         *,
         net: str = "",
-        track_width_mm: Optional[float] = None,
-        clearance_mm: Optional[float] = None,
+        track_width_mm: float | None = None,
+        clearance_mm: float | None = None,
     ) -> bool:
         """Return True if a trace center at *(x_mm, y_mm)* on *layer* violates clearance."""
         cfg = self.config
@@ -654,16 +700,25 @@ class GridRouter:
             return True
 
         for ko in self.keepouts:
-            if ko.no_tracks and _layer_matches(ko.layers, layer):
-                if _point_to_polygon_distance(x_mm, y_mm, ko.polygon) < half_w + eps:
-                    return True
+            if (
+                ko.no_tracks
+                and _layer_matches(ko.layers, layer)
+                and _point_to_polygon_distance(x_mm, y_mm, ko.polygon) < half_w + eps
+            ):
+                return True
 
         for pad in self.pads:
             is_foreign = (not net) or (pad.net != net)
             eff_cl = max(cl, pad.local_clearance_mm)
-            if is_foreign and _layer_matches(pad.layers, layer):
-                if point_to_pad_copper_distance(x_mm, y_mm, pad) < half_w + eff_cl + eps:
-                    return True
+            if (
+                is_foreign
+                and _layer_matches(pad.layers, layer)
+                and (
+                    point_to_pad_copper_distance(x_mm, y_mm, pad)
+                    < half_w + eff_cl + eps
+                )
+            ):
+                return True
             if is_foreign and pad.drill_mm > 0.0:
                 drill_r = 0.5 * pad.drill_mm
                 if (
@@ -678,7 +733,12 @@ class GridRouter:
             if net and trk.net == net:
                 continue
             d = _point_to_segment_dist(
-                x_mm, y_mm, trk.start_mm[0], trk.start_mm[1], trk.end_mm[0], trk.end_mm[1]
+                x_mm,
+                y_mm,
+                trk.start_mm[0],
+                trk.start_mm[1],
+                trk.end_mm[0],
+                trk.end_mm[1],
             )
             if d < 0.5 * trk.width_mm + half_w + cl + eps:
                 return True
@@ -701,7 +761,7 @@ class GridRouter:
         y_mm: float,
         *,
         net: str = "",
-        clearance_mm: Optional[float] = None,
+        clearance_mm: float | None = None,
     ) -> bool:
         """Return True if a through-hole via at *(x_mm, y_mm)* violates rules.
 
@@ -722,11 +782,15 @@ class GridRouter:
             return True
 
         for ko in self.keepouts:
-            if ko.no_vias and (
-                _layer_matches(ko.layers, "F.Cu") or _layer_matches(ko.layers, "B.Cu")
+            if (
+                ko.no_vias
+                and (
+                    _layer_matches(ko.layers, "F.Cu")
+                    or _layer_matches(ko.layers, "B.Cu")
+                )
+                and _point_to_polygon_distance(x_mm, y_mm, ko.polygon) < r_v + eps
             ):
-                if _point_to_polygon_distance(x_mm, y_mm, ko.polygon) < r_v + eps:
-                    return True
+                return True
 
         for pad in self.pads:
             is_foreign = (not net) or (pad.net != net)
@@ -752,10 +816,12 @@ class GridRouter:
                 req_smd = r_v + (eff_cl if is_foreign else 0.0) + eps
                 if point_to_pad_copper_distance(x_mm, y_mm, pad) < req_smd:
                     return True
-            elif is_foreign:
+            elif (
+                is_foreign
+                and point_to_pad_copper_distance(x_mm, y_mm, pad) < r_v + eff_cl + eps
+            ):
                 # Foreign THT pad copper clearance
-                if point_to_pad_copper_distance(x_mm, y_mm, pad) < r_v + eff_cl + eps:
-                    return True
+                return True
 
             # Mechanical drill-to-drill rule applies to ALL drilled pads (same net included)
             if pad.drill_mm > 0.0:
@@ -772,7 +838,12 @@ class GridRouter:
             if net and trk.net == net:
                 continue
             d = _point_to_segment_dist(
-                x_mm, y_mm, trk.start_mm[0], trk.start_mm[1], trk.end_mm[0], trk.end_mm[1]
+                x_mm,
+                y_mm,
+                trk.start_mm[0],
+                trk.start_mm[1],
+                trk.end_mm[0],
+                trk.end_mm[1],
             )
             req = max(
                 0.5 * trk.width_mm + r_v + cl,
@@ -816,9 +887,12 @@ class GridRouter:
         eps = cfg.clearance_epsilon_mm
 
         for ko in self.keepouts:
-            if ko.no_tracks and _layer_matches(ko.layers, layer):
-                if _segment_to_polygon_distance(p1, p2, ko.polygon) < half_w + eps:
-                    return False
+            if (
+                ko.no_tracks
+                and _layer_matches(ko.layers, layer)
+                and _segment_to_polygon_distance(p1, p2, ko.polygon) < half_w + eps
+            ):
+                return False
 
         for trk in self.fixed_tracks:
             if trk.layer != layer:
@@ -832,9 +906,7 @@ class GridRouter:
         for via in self.fixed_vias:
             if net and via.net == net:
                 continue
-            d = _point_to_segment_dist(
-                via.x_mm, via.y_mm, p1[0], p1[1], p2[0], p2[1]
-            )
+            d = _point_to_segment_dist(via.x_mm, via.y_mm, p1[0], p1[1], p2[0], p2[1])
             req = max(
                 0.5 * via.diameter_mm + half_w + clearance_mm,
                 0.5 * via.drill_mm + half_w + cfg.min_hole_clearance_mm,
@@ -844,7 +916,7 @@ class GridRouter:
 
         # Sample along stub for foreign pads (stubs are short, <= a few grid cells)
         seg_len = math.hypot(p2[0] - p1[0], p2[1] - p1[1])
-        steps = max(2, int(math.ceil(seg_len / max(cfg.grid_mm * 0.25, 0.05))))
+        steps = max(2, math.ceil(seg_len / max(cfg.grid_mm * 0.25, 0.05)))
         for pad in self.pads:
             if net and pad.net == net:
                 continue
@@ -869,10 +941,7 @@ class GridRouter:
                     )
                     if (
                         d_c
-                        < 0.5 * max(pad.width_mm, pad.height_mm)
-                        + half_w
-                        + eff_cl
-                        + eps
+                        < 0.5 * max(pad.width_mm, pad.height_mm) + half_w + eff_cl + eps
                     ):
                         return False
                 else:
@@ -905,7 +974,7 @@ class GridRouter:
         if not layer_indices:
             return []
 
-        base_r = max(1, int(math.ceil(0.5 * max(pad.width_mm, pad.height_mm) / g)) + 1)
+        base_r = max(1, math.ceil(0.5 * max(pad.width_mm, pad.height_mm) / g) + 1)
         candidates: list[tuple[float, int, int, int]] = []
         for search_r in (base_r, base_r + 2, base_r + 4):
             x_lo = max(0, cx_g - search_r)
@@ -988,10 +1057,10 @@ class GridRouter:
             xs = [p[0] for p in ko.polygon]
             ys = [p[1] for p in ko.polygon]
             pad_r = max(half_w, r_v) + eps + g
-            x_lo = max(0, int(math.floor((min(xs) - pad_r - self.origin_x) / g)))
-            x_hi = min(nx - 1, int(math.ceil((max(xs) + pad_r - self.origin_x) / g)))
-            y_lo = max(0, int(math.floor((min(ys) - pad_r - self.origin_y) / g)))
-            y_hi = min(ny - 1, int(math.ceil((max(ys) + pad_r - self.origin_y) / g)))
+            x_lo = max(0, math.floor((min(xs) - pad_r - self.origin_x) / g))
+            x_hi = min(nx - 1, math.ceil((max(xs) + pad_r - self.origin_x) / g))
+            y_lo = max(0, math.floor((min(ys) - pad_r - self.origin_y) / g))
+            y_hi = min(ny - 1, math.ceil((max(ys) + pad_r - self.origin_y) / g))
             for gy in range(y_lo, y_hi + 1):
                 y_mm = self.origin_y + gy * g
                 row = gy * nx
@@ -1003,11 +1072,15 @@ class GridRouter:
                             track_blocked[row + gx] = 1
                         if _layer_matches(ko.layers, "B.Cu"):
                             track_blocked[n_cells + row + gx] = 1
-                    if ko.no_vias and d < r_v + eps:
-                        if _layer_matches(ko.layers, "F.Cu") or _layer_matches(
-                            ko.layers, "B.Cu"
-                        ):
-                            via_blocked[row + gx] = 1
+                    if (
+                        ko.no_vias
+                        and d < r_v + eps
+                        and (
+                            _layer_matches(ko.layers, "F.Cu")
+                            or _layer_matches(ko.layers, "B.Cu")
+                        )
+                    ):
+                        via_blocked[row + gx] = 1
 
         # 3. Pads (exact Euclidean L2 halos + VP-001 + min_hole_to_hole_mm + fiducial envelope)
         for pad in self.pads:
@@ -1039,14 +1112,10 @@ class GridRouter:
                 )
                 + g
             )
-            x_lo = max(0, int(math.floor((pad.x_mm - max_extent - self.origin_x) / g)))
-            x_hi = min(
-                nx - 1, int(math.ceil((pad.x_mm + max_extent - self.origin_x) / g))
-            )
-            y_lo = max(0, int(math.floor((pad.y_mm - max_extent - self.origin_y) / g)))
-            y_hi = min(
-                ny - 1, int(math.ceil((pad.y_mm + max_extent - self.origin_y) / g))
-            )
+            x_lo = max(0, math.floor((pad.x_mm - max_extent - self.origin_x) / g))
+            x_hi = min(nx - 1, math.ceil((pad.x_mm + max_extent - self.origin_x) / g))
+            y_lo = max(0, math.floor((pad.y_mm - max_extent - self.origin_y) / g))
+            y_hi = min(ny - 1, math.ceil((pad.y_mm + max_extent - self.origin_y) / g))
             f_pad = _layer_matches(pad.layers, "F.Cu")
             b_pad = _layer_matches(pad.layers, "B.Cu")
             drill_r = 0.5 * pad.drill_mm
@@ -1068,7 +1137,10 @@ class GridRouter:
                             track_blocked[row + gx] = 1
                         if b_pad:
                             track_blocked[n_cells + row + gx] = 1
-                    if pad.is_fiducial and math.hypot(x_mm - pad.x_mm, y_mm - pad.y_mm) < fid_excl:
+                    if (
+                        pad.is_fiducial
+                        and math.hypot(x_mm - pad.x_mm, y_mm - pad.y_mm) < fid_excl
+                    ):
                         via_blocked[row + gx] = 1
                     if pad.is_smd:
                         if d_cu < req_via_smd:
@@ -1081,7 +1153,9 @@ class GridRouter:
                         if is_foreign and d_center < req_track_hole:
                             track_blocked[row + gx] = 1
                             track_blocked[n_cells + row + gx] = 1
-                        if d_center < req_via_hh or (is_foreign and d_center < req_via_hc):
+                        if d_center < req_via_hh or (
+                            is_foreign and d_center < req_via_hc
+                        ):
                             via_blocked[row + gx] = 1
 
         # 4. Fixed tracks (foreign only) + fixed-step crossing set
@@ -1105,10 +1179,10 @@ class GridRouter:
             max_x = max(trk.start_mm[0], trk.end_mm[0]) + pad_r
             min_y = min(trk.start_mm[1], trk.end_mm[1]) - pad_r
             max_y = max(trk.start_mm[1], trk.end_mm[1]) + pad_r
-            x_lo = max(0, int(math.floor((min_x - self.origin_x) / g)))
-            x_hi = min(nx - 1, int(math.ceil((max_x - self.origin_x) / g)))
-            y_lo = max(0, int(math.floor((min_y - self.origin_y) / g)))
-            y_hi = min(ny - 1, int(math.ceil((max_y - self.origin_y) / g)))
+            x_lo = max(0, math.floor((min_x - self.origin_x) / g))
+            x_hi = min(nx - 1, math.ceil((max_x - self.origin_x) / g))
+            y_lo = max(0, math.floor((min_y - self.origin_y) / g))
+            y_hi = min(ny - 1, math.ceil((max_y - self.origin_y) / g))
             base_off = lyr_idx * n_cells
             for gy in range(y_lo, y_hi + 1):
                 y_mm = self.origin_y + gy * g
@@ -1166,10 +1240,10 @@ class GridRouter:
                 + eps
             )
             pad_r = max(req_t, req_v_hh, req_v_f) + g
-            x_lo = max(0, int(math.floor((via.x_mm - pad_r - self.origin_x) / g)))
-            x_hi = min(nx - 1, int(math.ceil((via.x_mm + pad_r - self.origin_x) / g)))
-            y_lo = max(0, int(math.floor((via.y_mm - pad_r - self.origin_y) / g)))
-            y_hi = min(ny - 1, int(math.ceil((via.y_mm + pad_r - self.origin_y) / g)))
+            x_lo = max(0, math.floor((via.x_mm - pad_r - self.origin_x) / g))
+            x_hi = min(nx - 1, math.ceil((via.x_mm + pad_r - self.origin_x) / g))
+            y_lo = max(0, math.floor((via.y_mm - pad_r - self.origin_y) / g))
+            y_hi = min(ny - 1, math.ceil((via.y_mm + pad_r - self.origin_y) / g))
             for gy in range(y_lo, y_hi + 1):
                 y_mm = self.origin_y + gy * g
                 row = gy * nx
@@ -1205,7 +1279,7 @@ class GridRouter:
         parent: array.array,
         parent_dir: array.array,
         search_gen: int,
-    ) -> Optional[list[tuple[int, int, int]]]:
+    ) -> list[tuple[int, int, int]] | None:
         """8-neighbor 2-layer octilinear A* with diagonal-crossing prevention."""
         if not start_nodes or not goal_nodes:
             return None
@@ -1468,11 +1542,14 @@ class GridRouter:
                 # Via-to-via
                 for va in vias_a:
                     for vb in vias_b:
-                        req = max(
-                            0.5 * (va.diameter_mm + vb.diameter_mm) + cl,
-                            0.5 * (va.drill_mm + vb.drill_mm)
-                            + cfg.min_hole_to_hole_mm,
-                        ) - eps
+                        req = (
+                            max(
+                                0.5 * (va.diameter_mm + vb.diameter_mm) + cl,
+                                0.5 * (va.drill_mm + vb.drill_mm)
+                                + cfg.min_hole_to_hole_mm,
+                            )
+                            - eps
+                        )
                         if math.hypot(va.x_mm - vb.x_mm, va.y_mm - vb.y_mm) < req:
                             conflicting_nets.add(na)
                             conflicting_nets.add(nb)
@@ -1484,12 +1561,15 @@ class GridRouter:
                 for vias_x, segs_y in ((vias_a, segs_b), (vias_b, segs_a)):
                     for v in vias_x:
                         for seg in segs_y:
-                            req = max(
-                                0.5 * v.diameter_mm + 0.5 * seg.width_mm + cl,
-                                0.5 * v.drill_mm
-                                + 0.5 * seg.width_mm
-                                + cfg.min_hole_clearance_mm,
-                            ) - eps
+                            req = (
+                                max(
+                                    0.5 * v.diameter_mm + 0.5 * seg.width_mm + cl,
+                                    0.5 * v.drill_mm
+                                    + 0.5 * seg.width_mm
+                                    + cfg.min_hole_clearance_mm,
+                                )
+                                - eps
+                            )
                             if (
                                 _point_to_segment_dist(
                                     v.x_mm,
@@ -1547,7 +1627,9 @@ class GridRouter:
         eps = cfg.clearance_epsilon_mm
 
         # Precompute per-net static masks, MST edges, pad entry nodes, and stencils
-        net_masks: dict[str, tuple[bytearray, bytearray, set[tuple[int, int, int]]]] = {}
+        net_masks: dict[
+            str, tuple[bytearray, bytearray, set[tuple[int, int, int]]]
+        ] = {}
         net_mst: dict[str, list[tuple[int, int]]] = {}
         net_entries: dict[str, list[list[tuple[int, int, int, float]]]] = {}
         net_widths: dict[str, float] = {}
@@ -1593,7 +1675,9 @@ class GridRouter:
         net_via_centers: dict[str, set[int]] = {}
         net_via_block_cells: dict[str, set[int]] = {}
         net_diags: dict[str, set[tuple[int, int, int, int]]] = {}
-        net_paths: dict[str, list[tuple[PadObstacle, PadObstacle, list[tuple[int, int, int]]]]] = {}
+        net_paths: dict[
+            str, list[tuple[PadObstacle, PadObstacle, list[tuple[int, int, int]]]]
+        ] = {}
         net_failed: set[str] = set()
 
         def _rip_up_net(name: str) -> None:
@@ -1833,9 +1917,8 @@ class GridRouter:
             worst_name = ""
             worst_count = 0
             for name in sorted(net_paths.keys()):
-                c = (
-                    len(net_center_cells.get(name, set()) & overused_t_final)
-                    + len(net_via_centers.get(name, set()) & overused_v_final)
+                c = len(net_center_cells.get(name, set()) & overused_t_final) + len(
+                    net_via_centers.get(name, set()) & overused_v_final
                 )
                 if c > worst_count or (
                     c == worst_count
@@ -1946,7 +2029,7 @@ def plan_pour_fanouts(
     pour_nets: Sequence[str] = ("GND",),
     *,
     pour_layers: Sequence[str] = ("B.Cu",),
-    add_stitching_vias: Optional[bool] = None,
+    add_stitching_vias: bool | None = None,
     stitch_pitch_mm: float = 5.0,
 ) -> tuple[
     list[RoutedSegment],
@@ -2009,9 +2092,22 @@ def plan_pour_fanouts(
     obs_router.fixed_vias = dyn_vias  # type: ignore[assignment]
 
     angles_deg = (
-        0.0, 90.0, 180.0, 270.0,
-        45.0, 135.0, 225.0, 315.0,
-        22.5, 67.5, 112.5, 157.5, 202.5, 247.5, 292.5, 337.5,
+        0.0,
+        90.0,
+        180.0,
+        270.0,
+        45.0,
+        135.0,
+        225.0,
+        315.0,
+        22.5,
+        67.5,
+        112.5,
+        157.5,
+        202.5,
+        247.5,
+        292.5,
+        337.5,
     )
     extra_steps = (0.10, 0.25, 0.45, 0.70, 1.00, 1.40, 1.90, 2.50, 3.20)
 
@@ -2041,15 +2137,18 @@ def plan_pour_fanouts(
                 continue
             d_start = math.hypot(trk.start_mm[0] - pad.x_mm, trk.start_mm[1] - pad.y_mm)
             d_end = math.hypot(trk.end_mm[0] - pad.x_mm, trk.end_mm[1] - pad.y_mm)
-            other_pt = trk.end_mm if d_start < 0.05 else (trk.start_mm if d_end < 0.05 else None)
-            if other_pt is not None:
-                if any(
-                    v.net == pad.net
-                    and math.hypot(v.x_mm - other_pt[0], v.y_mm - other_pt[1]) < 0.05
-                    for v in dyn_vias
-                ):
-                    already_fanned = True
-                    break
+            other_pt = (
+                trk.end_mm
+                if d_start < 0.05
+                else (trk.start_mm if d_end < 0.05 else None)
+            )
+            if other_pt is not None and any(
+                v.net == pad.net
+                and math.hypot(v.x_mm - other_pt[0], v.y_mm - other_pt[1]) < 0.05
+                for v in dyn_vias
+            ):
+                already_fanned = True
+                break
         if already_fanned:
             continue
 
@@ -2122,7 +2221,9 @@ def plan_pour_fanouts(
 
     # Optional stitching vias when both layers pour (or explicitly enabled)
     both_layers_pour = "F.Cu" in pour_layers and "B.Cu" in pour_layers
-    do_stitch = both_layers_pour if add_stitching_vias is None else bool(add_stitching_vias)
+    do_stitch = (
+        both_layers_pour if add_stitching_vias is None else bool(add_stitching_vias)
+    )
     if do_stitch and matched_nets_ordered and stitch_pitch_mm > 0.0:
         primary_net = matched_nets_ordered[0]
         x0, y0, x1, y1 = router.bbox
@@ -2203,9 +2304,7 @@ def _ensure_net(pn: Any, board: Any, net_name: str) -> Any:
     return net
 
 
-def clear_unlocked_routing(
-    board: Any, *, clear_zones: bool = True
-) -> dict[str, int]:
+def clear_unlocked_routing(board: Any, *, clear_zones: bool = True) -> dict[str, int]:
     """Remove unlocked tracks, vias, and (optionally) non-rule-area copper zones.
 
     Preserves all locked tracks, locked vias, footprints, and ``RULE_AREA`` keepouts.
@@ -2230,9 +2329,7 @@ def clear_unlocked_routing(
     return removed
 
 
-def _extract_rule_area_zones(
-    pn: Any, zone: Any, source: str
-) -> list[KeepoutZone]:
+def _extract_rule_area_zones(pn: Any, zone: Any, source: str) -> list[KeepoutZone]:
     if not zone.GetIsRuleArea():
         return []
     outline = zone.Outline()
@@ -2281,7 +2378,7 @@ def _extract_board_geometry(
     board: Any,
 ) -> tuple[
     tuple[float, float, float, float],
-    Optional[tuple[tuple[float, float], ...]],
+    tuple[tuple[float, float], ...] | None,
     list[PadObstacle],
     list[KeepoutZone],
     list[TrackObstacle],
@@ -2297,7 +2394,7 @@ def _extract_board_geometry(
         pn.ToMM(bbox_obj.GetBottom()),
     )
 
-    outline_pts: Optional[tuple[tuple[float, float], ...]] = None
+    outline_pts: tuple[tuple[float, float], ...] | None = None
     if hasattr(board, "GetBoardPolygonOutlines"):
         poly_set = pn.SHAPE_POLY_SET()
         try:
@@ -2352,18 +2449,24 @@ def _extract_board_geometry(
             is_smd = pad.GetAttribute() == pn.PAD_ATTRIB_SMD
             shape = shape_map.get(pad.GetShape(), "rect")
             raw_cl = (
-                pad.GetLocalClearance()
-                if hasattr(pad, "GetLocalClearance")
-                else None
+                pad.GetLocalClearance() if hasattr(pad, "GetLocalClearance") else None
             )
             local_clearance_mm = (
                 max(0.0, pn.ToMM(raw_cl)) if raw_cl is not None else 0.0
             )
-            raw_sm = (
-                pad.GetLocalSolderMaskMargin()
-                if hasattr(pad, "GetLocalSolderMaskMargin")
-                else None
-            )
+            mask_lid = pn.F_Mask if "F.Cu" in layers_list else pn.B_Mask
+            raw_sm = None
+            if hasattr(pad, "GetSolderMaskExpansion"):
+                try:
+                    raw_sm = pad.GetSolderMaskExpansion(mask_lid)
+                except TypeError:
+                    raw_sm = None
+            if raw_sm is None and hasattr(pad, "GetLocalSolderMaskMargin"):
+                raw_sm = pad.GetLocalSolderMaskMargin()
+            if raw_sm is None and hasattr(board, "GetDesignSettings"):
+                ds = board.GetDesignSettings()
+                if hasattr(ds, "m_SolderMaskExpansion"):
+                    raw_sm = ds.m_SolderMaskExpansion
             solder_mask_margin_mm = (
                 max(0.0, pn.ToMM(raw_sm)) if raw_sm is not None else 0.0
             )
@@ -2460,7 +2563,7 @@ def _add_copper_pour_zone(
     bbox: tuple[float, float, float, float],
     cfg: RouteConfig,
     *,
-    board_outline: Optional[Sequence[tuple[float, float]]] = None,
+    board_outline: Sequence[tuple[float, float]] | None = None,
 ) -> Any:
     """Add a copper pour zone on *layer_name* for *net_name*.
 
@@ -2513,15 +2616,375 @@ def _add_copper_pour_zone(
     return zone
 
 
+def stitch_gnd_voids(
+    board: Any,
+    gnd_net: Any = "GND",
+    gnd_zones: Sequence[Any] | None = None,
+    *,
+    via_diam: float = 0.60,
+    via_drill: float = 0.30,
+    clearance: float = 0.20,
+    edge_margin: float = 0.80,
+    min_area_mm2: float = 2.0,
+    max_area_mm2: float | None = None,
+    max_passes: int = 3,
+    exclude_rects: Sequence[tuple[float, float, float, float]] = (),
+    board_contains: Callable[[float, float, float], bool] | None = None,
+) -> int:
+    """Iteratively stitch fillable GND voids against BFS-verified live opposite-layer GND polygons.
+
+    Temporarily switches GND zones to ``ISLAND_REMOVAL_MODE_NEVER`` to reveal
+    fillable dead pockets, places DRC-clear stitching vias to BFS-verified live
+    opposite-layer ``GND`` polygons, and restores ``ISLAND_REMOVAL_MODE_ALWAYS``
+    with ``board.BuildConnectivity()`` both before and after ``ZONE_FILLER.Fill()``.
+    """
+    pn = _require_pcbnew()
+    if isinstance(gnd_net, str):
+        net_item = board.FindNet(gnd_net)
+    else:
+        net_item = gnd_net
+    if net_item is None:
+        return 0
+    gnd_code = net_item.GetNetCode()
+
+    zones = (
+        list(gnd_zones)
+        if gnd_zones is not None
+        else [
+            z
+            for z in board.Zones()
+            if (not z.GetIsRuleArea())
+            and z.GetNetCode() == gnd_code
+            and z.GetLayer() in (pn.F_Cu, pn.B_Cu)
+        ]
+    )
+    if not zones:
+        return 0
+
+    if board_contains is None:
+        ebb = board.GetBoardEdgesBoundingBox()
+        bx0 = pn.ToMM(ebb.GetLeft())
+        by0 = pn.ToMM(ebb.GetTop())
+        bx1 = pn.ToMM(ebb.GetRight())
+        by1 = pn.ToMM(ebb.GetBottom())
+
+        def _rect_contains(px: float, py: float, m: float) -> bool:
+            return (bx0 + m) <= px <= (bx1 - m) and (by0 + m) <= py <= (by1 - m)
+
+        board_contains = _rect_contains
+
+    # Collect RULE_AREA no-via keepouts from board and footprints
+    no_via_keepouts: list[KeepoutZone] = []
+    for idx, z in enumerate(board.Zones()):
+        for ko in _extract_rule_area_zones(pn, z, f"board_zone_{idx}"):
+            if ko.no_vias:
+                no_via_keepouts.append(ko)
+    for fp in board.GetFootprints():
+        if hasattr(fp, "Zones"):
+            for idx, z in enumerate(fp.Zones()):
+                for ko in _extract_rule_area_zones(
+                    pn, z, f"{fp.GetReference()}_zone_{idx}"
+                ):
+                    if ko.no_vias:
+                        no_via_keepouts.append(ko)
+
+    all_segs: list[tuple[float, float, float, float, float, int]] = []
+    all_vias: list[tuple[float, float, float, float, int]] = []
+    for trk in board.GetTracks():
+        nc = trk.GetNetCode()
+        if trk.Type() == pn.PCB_VIA_T:
+            pos = trk.GetPosition()
+            try:
+                vw = pn.ToMM(trk.GetWidth(pn.F_Cu))
+            except TypeError:
+                vw = pn.ToMM(trk.GetWidth())
+            vd = (
+                pn.ToMM(trk.GetDrillValue())
+                if hasattr(trk, "GetDrillValue")
+                else pn.ToMM(trk.GetDrill())
+            )
+            all_vias.append((pn.ToMM(pos.x), pn.ToMM(pos.y), vw * 0.5, vd * 0.5, nc))
+        else:
+            st, en = trk.GetStart(), trk.GetEnd()
+            all_segs.append(
+                (
+                    pn.ToMM(st.x),
+                    pn.ToMM(st.y),
+                    pn.ToMM(en.x),
+                    pn.ToMM(en.y),
+                    pn.ToMM(trk.GetWidth()) * 0.5,
+                    nc,
+                )
+            )
+
+    pad_boxes: list[tuple[float, float, float, float, float, int, bool]] = []
+    pth_gnd_pts: list[Any] = []
+    for fp in board.GetFootprints():
+        for pad in fp.Pads():
+            pbb = pad.GetBoundingBox()
+            px0, py0 = pn.ToMM(pbb.GetLeft()), pn.ToMM(pbb.GetTop())
+            px1, py1 = pn.ToMM(pbb.GetRight()), pn.ToMM(pbb.GetBottom())
+            attr = pad.GetAttribute()
+            is_npth = attr == pn.PAD_ATTRIB_NPTH
+            is_pth = attr == pn.PAD_ATTRIB_PTH
+            pnc = pad.GetNetCode()
+            if is_pth and pnc == gnd_code:
+                pth_gnd_pts.append(pad.GetPosition())
+            dsz = pad.GetDrillSize()
+            dr = (
+                pn.ToMM(max(dsz.x, dsz.y)) * 0.5
+                if (
+                    is_npth
+                    or is_pth
+                    or (pad.IsOnLayer(pn.F_Cu) and pad.IsOnLayer(pn.B_Cu))
+                )
+                else 0.0
+            )
+            pad_boxes.append((px0, py0, px1, py1, dr, pnc, is_npth or dr > 0.0))
+
+    vr = via_diam * 0.5
+    vdr = via_drill * 0.5
+
+    def _exact_via_clear(vx: float, vy: float) -> bool:
+        if not board_contains(vx, vy, edge_margin):
+            return False
+        for ex0, ey0, ex1, ey1 in exclude_rects:
+            if (ex0 - 0.5) <= vx <= (ex1 + 0.5) and (ey0 - 0.5) <= vy <= (ey1 + 0.5):
+                return False
+        for ko in no_via_keepouts:
+            if _point_to_polygon_distance(vx, vy, ko.polygon) < vr + 0.03:
+                return False
+        for ax, ay, bx, by, hw, snc in all_segs:
+            if (
+                snc != gnd_code
+                and _point_to_segment_dist(vx, vy, ax, ay, bx, by)
+                < vr + hw + clearance + 0.03
+            ):
+                return False
+        for ox, oy, orad, odr, onc in all_vias:
+            d = math.hypot(vx - ox, vy - oy)
+            if d < vdr + odr + 0.27:
+                return False
+            if onc != gnd_code and d < vr + orad + clearance + 0.03:
+                return False
+        for px0, py0, px1, py1, dr, pnc, has_hole in pad_boxes:
+            dx = max(0.0, px0 - vx, vx - px1)
+            dy = max(0.0, py0 - vy, vy - py1)
+            d_box = math.hypot(dx, dy)
+            if not has_hole and d_box < vr + 0.16:
+                return False
+            if pnc != gnd_code and d_box < vr + clearance + 0.03:
+                return False
+            if has_hole:
+                pcx, pcy = (px0 + px1) * 0.5, (py0 + py1) * 0.5
+                if math.hypot(vx - pcx, vy - pcy) < vdr + dr + 0.27:
+                    return False
+        return True
+
+    def _main_connected_polys() -> dict[int, Any]:
+        polys_meta: list[tuple[int, float, Any]] = []
+        for z in zones:
+            lyr = z.GetLayer()
+            ps = z.GetFilledPolysList(lyr)
+            for idx in range(ps.OutlineCount()):
+                ol = ps.Outline(idx)
+                sub = pn.SHAPE_POLY_SET()
+                sub.AddOutline(ol)
+                polys_meta.append((lyr, ol.Area() / 1e12, sub))
+
+        if not polys_meta:
+            return {
+                pn.F_Cu: pn.SHAPE_POLY_SET(),
+                pn.B_Cu: pn.SHAPE_POLY_SET(),
+            }
+
+        bridges = [
+            _mm_pt(pn, vx, vy) for vx, vy, _, _, nc in all_vias if nc == gnd_code
+        ] + pth_gnd_pts
+
+        adj: list[set[int]] = [set() for _ in range(len(polys_meta))]
+        for pt in bridges:
+            hits = [k for k, (_, _, sub) in enumerate(polys_meta) if sub.Contains(pt)]
+            for a in hits:
+                for b in hits:
+                    if a != b:
+                        adj[a].add(b)
+
+        for trk in board.GetTracks():
+            if trk.Type() == pn.PCB_VIA_T or trk.GetNetCode() != gnd_code:
+                continue
+            lyr = trk.GetLayer()
+            st, en = trk.GetStart(), trk.GetEnd()
+            hits = [
+                k
+                for k, (pl, _, sub) in enumerate(polys_meta)
+                if pl == lyr and (sub.Contains(st) or sub.Contains(en))
+            ]
+            for a in hits:
+                for b in hits:
+                    if a != b:
+                        adj[a].add(b)
+
+        root = max(range(len(polys_meta)), key=lambda k: polys_meta[k][1])
+        visited = {root}
+        queue = [root]
+        while queue:
+            u = queue.pop()
+            for v in adj[u]:
+                if v not in visited:
+                    visited.add(v)
+                    queue.append(v)
+
+        res = {
+            pn.F_Cu: pn.SHAPE_POLY_SET(),
+            pn.B_Cu: pn.SHAPE_POLY_SET(),
+        }
+        for k in visited:
+            lyr, _, sub = polys_meta[k]
+            for j in range(sub.OutlineCount()):
+                res[lyr].AddOutline(sub.Outline(j))
+        return res
+
+    def _set_island_mode(mode_attr: str) -> None:
+        if hasattr(pn, mode_attr):
+            mode_val = getattr(pn, mode_attr)
+            for z in zones:
+                if hasattr(z, "SetIslandRemovalMode"):
+                    z.SetIslandRemovalMode(mode_val)
+
+    def _build_conn() -> None:
+        if hasattr(board, "BuildConnectivity"):
+            board.BuildConnectivity()
+
+    filler = pn.ZONE_FILLER(board)
+    _set_island_mode("ISLAND_REMOVAL_MODE_ALWAYS")
+    _build_conn()
+    filler.Fill(board.Zones())
+    _build_conn()
+    live_polys = _main_connected_polys()
+
+    void_vias = 0
+    for _ in range(max_passes):
+        _set_island_mode("ISLAND_REMOVAL_MODE_NEVER")
+        filler.Fill(board.Zones())
+
+        pass_vias = 0
+        for z in zones:
+            lyr = z.GetLayer()
+            opp_lyr = pn.B_Cu if lyr == pn.F_Cu else pn.F_Cu
+            ps = z.GetFilledPolysList(lyr)
+            own_live = live_polys[lyr]
+            opp_live = live_polys[opp_lyr]
+            for i in range(ps.OutlineCount()):
+                ol = ps.Outline(i)
+                area_mm2 = ol.Area() / 1e12
+                if area_mm2 < min_area_mm2 or (
+                    max_area_mm2 is not None and area_mm2 >= max_area_mm2
+                ):
+                    continue
+                sub = pn.SHAPE_POLY_SET()
+                sub.AddOutline(ol)
+                bb = ol.BBox()
+                x0, y0 = pn.ToMM(bb.GetLeft()), pn.ToMM(bb.GetTop())
+                x1, y1 = pn.ToMM(bb.GetRight()), pn.ToMM(bb.GetBottom())
+                cx, cy = (x0 + x1) * 0.5, (y0 + y1) * 0.5
+
+                already_live = False
+                for iy in range(max(1, int((y1 - y0) / 0.50)) + 1):
+                    sy = round(y0 + iy * 0.50, 2)
+                    for ix in range(max(1, int((x1 - x0) / 0.50)) + 1):
+                        sx = round(x0 + ix * 0.50, 2)
+                        pt_v = _mm_pt(pn, sx, sy)
+                        if sub.Contains(pt_v) and own_live.Contains(pt_v):
+                            already_live = True
+                            break
+                    if already_live:
+                        break
+                if already_live:
+                    continue
+
+                max_vias = max(1, min(6, int(area_mm2 / 12.0) + 1))
+                min_sep = 4.5
+                placed_pts: list[tuple[float, float]] = []
+
+                for step_mm in (0.50, 0.15):
+                    if placed_pts:
+                        break
+                    gx0 = math.ceil(x0 / step_mm) * step_mm
+                    gy0 = math.ceil(y0 / step_mm) * step_mm
+                    candidates: list[tuple[int, float, float, float]] = []
+                    vy = gy0
+                    while vy <= y1 + 1e-6:
+                        vx = gx0
+                        while vx <= x1 + 1e-6:
+                            rvx, rvy = round(vx, 2), round(vy, 2)
+                            pt_vec = _mm_pt(pn, rvx, rvy)
+                            if (
+                                sub.Contains(pt_vec)
+                                and opp_live.Contains(pt_vec)
+                                and _exact_via_clear(rvx, rvy)
+                            ):
+                                margin = 0.45
+                                interior = 0
+                                for dx, dy in (
+                                    (margin, 0.0),
+                                    (-margin, 0.0),
+                                    (0.0, margin),
+                                    (0.0, -margin),
+                                ):
+                                    nb = _mm_pt(pn, rvx + dx, rvy + dy)
+                                    if sub.Contains(nb) and opp_live.Contains(nb):
+                                        interior += 1
+                                dist_c = math.hypot(rvx - cx, rvy - cy)
+                                candidates.append((-interior, dist_c, rvx, rvy))
+                            vx += step_mm
+                        vy += step_mm
+
+                    candidates.sort()
+                    for _, _, rvx, rvy in candidates:
+                        if len(placed_pts) >= max_vias:
+                            break
+                        if any(
+                            math.hypot(rvx - px, rvy - py) < min_sep
+                            for px, py in placed_pts
+                        ):
+                            continue
+                        if not _exact_via_clear(rvx, rvy):
+                            continue
+                        via = pn.PCB_VIA(board)
+                        via.SetPosition(_mm_pt(pn, rvx, rvy))
+                        via.SetWidth(pn.FromMM(via_diam))
+                        via.SetDrill(pn.FromMM(via_drill))
+                        via.SetLayerPair(pn.F_Cu, pn.B_Cu)
+                        via.SetNet(net_item)
+                        board.Add(via)
+                        all_vias.append((rvx, rvy, vr, vdr, gnd_code))
+                        placed_pts.append((rvx, rvy))
+                        void_vias += 1
+                        pass_vias += 1
+
+        _set_island_mode("ISLAND_REMOVAL_MODE_ALWAYS")
+        _build_conn()
+        filler.Fill(board.Zones())
+        _build_conn()
+        live_polys = _main_connected_polys()
+        if pass_vias == 0:
+            break
+
+    _build_conn()
+    return void_vias
+
+
 def route_board(
     board: Any,
     rules: Any = None,
     *,
-    config: Optional[RouteConfig] = None,
+    config: RouteConfig | None = None,
     clear_unlocked: bool = False,
     pour_layers: Sequence[str] = ("B.Cu",),
-    add_stitching_vias: Optional[bool] = None,
+    add_stitching_vias: bool | None = None,
     stitch_pitch_mm: float = 5.0,
+    stitch_voids: bool = False,
     commit: bool = True,
     add_pour_zones: bool = True,
     refill: bool = True,
@@ -2641,7 +3104,9 @@ def route_board(
 
     # 2. Optional stitching vias after signal routing (avoids all routed copper)
     both_layers_pour = "F.Cu" in pour_layers and "B.Cu" in pour_layers
-    do_stitch = both_layers_pour if add_stitching_vias is None else bool(add_stitching_vias)
+    do_stitch = (
+        both_layers_pour if add_stitching_vias is None else bool(add_stitching_vias)
+    )
     stitch_segs: list[RoutedSegment] = []
     stitch_vias: list[RoutedVia] = []
     if do_stitch and matched_pour_nets and stitch_pitch_mm > 0.0:
@@ -2719,6 +3184,17 @@ def route_board(
                 board.BuildConnectivity()
             filler = pn.ZONE_FILLER(board)
             filler.Fill(board.Zones())
+            if hasattr(board, "BuildConnectivity"):
+                board.BuildConnectivity()
+            if stitch_voids and matched_pour_nets and both_layers_pour:
+                for pnet in matched_pour_nets:
+                    stitch_gnd_voids(
+                        board,
+                        pnet,
+                        via_diam=eff_cfg.via_diameter_mm,
+                        via_drill=eff_cfg.via_drill_mm,
+                        clearance=eff_cfg.clearance_mm,
+                    )
 
     return final_result
 
@@ -2794,7 +3270,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_arg_parser()
     args = parser.parse_args(argv)
 
@@ -2804,8 +3280,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         sys.path.insert(0, skill_scripts)
 
     import _hw_path  # noqa: F401
-    from kicad_hw import fab_presets
     import kicad_pcb_builder as pb
+    from kicad_hw import fab_presets
 
     board_path = Path(args.board).resolve()
     out_path = Path(args.output).resolve() if args.output else board_path

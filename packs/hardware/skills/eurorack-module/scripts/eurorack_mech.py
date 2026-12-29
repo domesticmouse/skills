@@ -13,16 +13,17 @@ import argparse
 import json
 import math
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any
 
 _THIS_DIR = str(Path(__file__).resolve().parent)
 if _THIS_DIR not in sys.path:
     sys.path.insert(0, _THIS_DIR)
 
-import _hw_path  # noqa: E402, F401
-from kicad_hw import toolchain  # noqa: E402
+import _hw_path  # noqa: F401
+from kicad_hw import toolchain
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_CATALOG_PATH = SKILL_DIR / "references" / "eurorack_parts.json"
@@ -83,6 +84,7 @@ class PartCatalogEntry:
     min_pitch_mm: float
     mount_side: str
     verified_kicad_version: str
+    back_pad_mm: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -94,10 +96,10 @@ class PanelControl:
     x: float
     y: float
     rot: float = 0.0
-    side: Optional[str] = None
+    side: str | None = None
     label: str = ""
-    knob_od_mm: Optional[float] = None
-    cutout_mm: Optional[float] = None
+    knob_od_mm: float | None = None
+    cutout_mm: float | None = None
 
 
 @dataclass(frozen=True)
@@ -123,7 +125,7 @@ class PanelSpec:
     pcb_size: tuple[float, float]
     controls: list[PanelControl] = field(default_factory=list)
     silkscreen: list[SilkscreenText] = field(default_factory=list)
-    rev: Optional[str] = None
+    rev: str | None = None
 
     @property
     def spec(self) -> EurorackSpec:
@@ -154,7 +156,7 @@ def hp_spec(hp: int) -> EurorackSpec:
     y_top = MOUNTING_SLOT_EDGE_Y_MM
     y_bot = round(PANEL_HEIGHT_MM - MOUNTING_SLOT_EDGE_Y_MM, 2)
 
-    if hp <= 4:
+    if hp < 10:
         x_slot = round(panel_w / 2.0, 2) if hp <= 2 else MOUNTING_SLOT_LEFT_X_MM
         slots = [(x_slot, y_top), (x_slot, y_bot)]
     else:
@@ -208,6 +210,7 @@ def _parse_catalog_entries(raw: Any) -> dict[str, PartCatalogEntry]:
             min_pitch_mm=float(item.get("min_pitch_mm", 0.0)),
             mount_side=str(item.get("mount_side", "F")),
             verified_kicad_version=str(item.get("verified_kicad_version", "")),
+            back_pad_mm=float(item.get("back_pad_mm", 0.0)),
         )
     return entries
 
@@ -235,7 +238,9 @@ def load_panel_spec(path: Path | str) -> PanelSpec:
     es = hp_spec(hp)
     material = str(raw.get("material", "fr4")).lower()
     if material not in ("fr4", "aluminum"):
-        raise ValueError(f"Unsupported panel material {material!r}; expected 'fr4' or 'aluminum'")
+        raise ValueError(
+            f"Unsupported panel material {material!r}; expected 'fr4' or 'aluminum'"
+        )
 
     pcb_origin_raw = raw.get("pcb_origin", [round(PCB_WIDTH_MARGIN_MM / 2.0, 2), 9.25])
     pcb_size_raw = raw.get("pcb_size", [es.pcb_max_width_mm, es.pcb_max_height_mm])
@@ -251,8 +256,12 @@ def load_panel_spec(path: Path | str) -> PanelSpec:
                 rot=float(c.get("rot", 0.0)),
                 side=str(c["side"]) if c.get("side") is not None else None,
                 label=str(c.get("label", "")),
-                knob_od_mm=float(c["knob_od_mm"]) if c.get("knob_od_mm") is not None else None,
-                cutout_mm=float(c["cutout_mm"]) if c.get("cutout_mm") is not None else None,
+                knob_od_mm=float(c["knob_od_mm"])
+                if c.get("knob_od_mm") is not None
+                else None,
+                cutout_mm=float(c["cutout_mm"])
+                if c.get("cutout_mm") is not None
+                else None,
             )
         )
 
@@ -342,12 +351,12 @@ def place_anchored(
     anchor_x: float,
     anchor_y: float,
     rot: float = 0.0,
-    side: Optional[str] = None,
+    side: str | None = None,
     *,
-    catalog: Optional[dict[str, PartCatalogEntry]] = None,
+    catalog: dict[str, PartCatalogEntry] | None = None,
     extra_catalog: Path | str | None = None,
     board_only: bool = False,
-    footprint_override: Optional[str] = None,
+    footprint_override: str | None = None,
     value: str = "",
 ) -> Any:
     """Place a Eurorack part on *builder* (``PcbBuilder``) by its Mechanical Anchor."""
@@ -390,7 +399,7 @@ def verify_catalog_pcbnew(
     import pcbnew  # type: ignore
 
     toolchain.add_skill_scripts("kicad-pcb-layout")
-    import kicad_pcb_builder as kpb  # noqa: E402
+    import kicad_pcb_builder as kpb
 
     cat = load_catalog(extra_catalog=extra_catalog)
     results: list[dict[str, Any]] = []
@@ -409,7 +418,7 @@ def verify_catalog_pcbnew(
                     "pad_count": pad_count,
                 }
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             all_ok = False
             results.append(
                 {
@@ -428,7 +437,7 @@ def verify_catalog_pcbnew(
     }
 
 
-def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="3U Eurorack Mechanical Anchor catalog and HP specification tool."
     )
@@ -457,7 +466,7 @@ def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = _parse_args(argv)
 
     if args.verify_catalog:
@@ -478,7 +487,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.json:
             print(json.dumps(report, indent=2))
         else:
-            print(f"KiCad {report['kicad_version']} catalog verification ({report['count']} parts):")
+            print(
+                f"KiCad {report['kicad_version']} catalog verification ({report['count']} parts):"
+            )
             for item in report["results"]:
                 status = "PASS" if item["ok"] else f"FAIL ({item.get('error', '')})"
                 print(f"  - {item['id']}: {item['footprint']} -> {status}")

@@ -7,8 +7,8 @@
 - **Control PCB max height:** `110.0 mm` (centered between rails with `≥9.25 mm` top/bottom margin).
 - **Control PCB max width:** `panel_width_mm - 0.6 mm` (0.3 mm clearance per side to prevent adjacent module interference).
 - **M3 mounting slots:** `3.2 mm × 5.5 mm` NPTH oval slots, `3.0 mm` from top and bottom edges (`y = 3.0 mm`, `y = 125.5 mm`).
-  - `≤4 HP`: 2 slots (`x = 7.5 mm`, or `panel_width_mm / 2` for `2 HP`).
-  - `>4 HP`: 4 slots (`x_left = 7.5 mm`, `x_right = 7.5 + (hp - 3) * 5.08 mm`).
+  - `1–8 HP`: 2 slots (1 top, 1 bottom; `x = 7.5 mm`, or `panel_width_mm / 2` for `≤2 HP`).
+  - `≥10 HP`: 4 slots (2 top, 2 bottom; `x_left = 7.5 mm`, `x_right = 7.5 + (hp - 3) * 5.08 mm`).
 
 ### HP Width Table (1 HP = 5.08 mm = 0.2")
 
@@ -16,8 +16,8 @@
 | :--- | :---: | :---: | :---: |
 | 2 | 9.80 | 9.20 | 2 |
 | 4 | 20.00 | 19.40 | 2 |
-| 6 | 30.00 | 29.40 | 4 |
-| 8 | 40.30 | 39.70 | 4 |
+| 6 | 30.00 | 29.40 | 2 |
+| 8 | 40.30 | 39.70 | 2 |
 | 10 | 50.50 | 49.90 | 4 |
 | 12 | 60.60 | 60.00 | 4 |
 | 14 | 70.80 | 70.20 | 4 |

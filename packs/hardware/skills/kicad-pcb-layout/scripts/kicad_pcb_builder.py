@@ -11,16 +11,18 @@ import math
 import os
 import re
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable, Optional, Sequence
+from typing import Any
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
-import _hw_path  # noqa: E402, F401
-from kicad_hw import fab_presets, netlist as hw_netlist, sexp  # noqa: E402
+import _hw_path  # noqa: F401
+from kicad_hw import fab_presets, sexp
+from kicad_hw import netlist as hw_netlist
 
 try:
     import pcbnew  # type: ignore
@@ -32,6 +34,8 @@ MIN_FIDUCIAL_EDGE_CLEARANCE_MM = 3.85
 MAX_DECOUPLING_DISTANCE_MM = 3.0
 MIN_SILK_HEIGHT_MM = 0.80
 MIN_SILK_THICKNESS_MM = 0.15
+QR_SIZE_MM = 5.0
+QR_KEEPOUT_MARGIN_MM = 0.50
 
 _BOM_PROPERTIES = ("MPN", "Manufacturer", "LCSC", "JLCPCB_Class")
 _MACOS_FP_DIR = Path("/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints")
@@ -79,15 +83,19 @@ class BoardRules:
         self,
         net: str,
         *,
-        override_mm: Optional[float] = None,
-        net_class: Optional[str] = None,
+        override_mm: float | None = None,
+        net_class: str | None = None,
     ) -> float:
         """Return effective track width for *net*, clamped to ``min_track_width_mm``."""
         if override_mm is not None:
             w = float(override_mm)
         elif net in self.net_widths_mm:
             w = float(self.net_widths_mm[net])
-        elif net_class and net_class in self.net_classes and "track_width" in self.net_classes[net_class]:
+        elif (
+            net_class
+            and net_class in self.net_classes
+            and "track_width" in self.net_classes[net_class]
+        ):
             w = float(self.net_classes[net_class]["track_width"])
         else:
             w = self.default_track_width_mm
@@ -97,9 +105,9 @@ class BoardRules:
     def from_preset(
         cls,
         preset: fab_presets.FabPreset | str,
-        pro_rules: Optional[fab_presets.ProjectDesignRules] = None,
+        pro_rules: fab_presets.ProjectDesignRules | None = None,
         *,
-        net_widths_mm: Optional[dict[str, float]] = None,
+        net_widths_mm: dict[str, float] | None = None,
     ) -> BoardRules:
         p = (
             preset
@@ -107,12 +115,14 @@ class BoardRules:
             else fab_presets.get_preset(preset)
         )
 
-        def _pick_floor(pro_val: Optional[float], floor: float) -> float:
+        def _pick_floor(pro_val: float | None, floor: float) -> float:
             if pro_val is None:
                 return floor
             return max(pro_val, floor)
 
-        def _pick_default(pro_val: Optional[float], default_val: float, floor: float) -> float:
+        def _pick_default(
+            pro_val: float | None, default_val: float, floor: float
+        ) -> float:
             val = default_val if pro_val is None else pro_val
             return max(val, floor)
 
@@ -122,7 +132,9 @@ class BoardRules:
         min_vd = _pick_floor(pr.min_via_diameter_mm, p.min_via_diameter_mm)
         min_vdr = _pick_floor(pr.min_via_drill_mm, p.min_via_drill_mm)
         min_va = _pick_floor(pr.min_via_annular_width_mm, p.min_via_annular_width_mm)
-        min_ce = _pick_floor(pr.min_copper_edge_clearance_mm, p.min_copper_edge_clearance_mm)
+        min_ce = _pick_floor(
+            pr.min_copper_edge_clearance_mm, p.min_copper_edge_clearance_mm
+        )
         min_hc = _pick_floor(pr.min_hole_clearance_mm, p.min_hole_clearance_mm)
         min_hh = _pick_floor(pr.min_hole_to_hole_mm, p.min_hole_to_hole_mm)
         copied_classes = {
@@ -220,10 +232,14 @@ def _segments_intersect(
     b1: tuple[float, float],
     b2: tuple[float, float],
 ) -> bool:
-    def _ccw(p: tuple[float, float], q: tuple[float, float], r: tuple[float, float]) -> float:
+    def _ccw(
+        p: tuple[float, float], q: tuple[float, float], r: tuple[float, float]
+    ) -> float:
         return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
 
-    def _on_seg(p: tuple[float, float], q: tuple[float, float], r: tuple[float, float]) -> bool:
+    def _on_seg(
+        p: tuple[float, float], q: tuple[float, float], r: tuple[float, float]
+    ) -> bool:
         return (
             min(p[0], r[0]) - 1e-9 <= q[0] <= max(p[0], r[0]) + 1e-9
             and min(p[1], r[1]) - 1e-9 <= q[1] <= max(p[1], r[1]) + 1e-9
@@ -243,9 +259,7 @@ def _segments_intersect(
         return True
     if abs(d3) <= 1e-9 and _on_seg(b1, a1, b2):
         return True
-    if abs(d4) <= 1e-9 and _on_seg(b1, a2, b2):
-        return True
-    return False
+    return bool(abs(d4) <= 1e-09 and _on_seg(b1, a2, b2))
 
 
 def segment_intersects_polygon(
@@ -256,7 +270,9 @@ def segment_intersects_polygon(
     """Return True if segment *p1*--*p2* touches or enters *polygon*."""
     if len(polygon) < 3:
         return False
-    if point_in_polygon(p1[0], p1[1], polygon) or point_in_polygon(p2[0], p2[1], polygon):
+    if point_in_polygon(p1[0], p1[1], polygon) or point_in_polygon(
+        p2[0], p2[1], polygon
+    ):
         return True
     n = len(polygon)
     for i in range(n):
@@ -297,7 +313,7 @@ def compute_asymmetric_fiducial_positions(
     count: int = 3,
     fiducial_radius_mm: float = 1.1,
     layer: str = "F.Cu",
-    overrides: Optional[Sequence[tuple[float, float]]] = None,
+    overrides: Sequence[tuple[float, float]] | None = None,
 ) -> list[tuple[float, float]]:
     """Compute *count* asymmetric fiducial centers clearing board edges and *obstacles*.
 
@@ -344,7 +360,7 @@ def compute_asymmetric_fiducial_positions(
     # Spiral search offsets around each nominal corner
     step_ring = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.5, 8.0]
     for tx, ty in nominal_targets:
-        found: Optional[tuple[float, float]] = None
+        found: tuple[float, float] | None = None
         if _is_clear(tx, ty, placed):
             found = (round(tx, 3), round(ty, 3))
         else:
@@ -380,7 +396,7 @@ def compute_fanout_candidate(
     rules: BoardRules,
     obstacles: Sequence[KeepoutObstacle],
     *,
-    preferred_angles_deg: Optional[Sequence[float]] = None,
+    preferred_angles_deg: Sequence[float] | None = None,
     stub_extra_mm: float = 0.25,
 ) -> FanoutResult:
     """Compute an obstacle-free off-pad dog-bone stub and via (``VP-001`` compliant)."""
@@ -397,18 +413,27 @@ def compute_fanout_candidate(
     half_x = 0.5 * (pw * c_p + ph * s_p)
     half_y = 0.5 * (pw * s_p + ph * c_p)
 
-    angles = list(preferred_angles_deg) if preferred_angles_deg is not None else [
-        0.0,
-        180.0,
-        90.0,
-        270.0,
-        45.0,
-        135.0,
-        225.0,
-        315.0,
-    ]
+    angles = (
+        list(preferred_angles_deg)
+        if preferred_angles_deg is not None
+        else [
+            0.0,
+            180.0,
+            90.0,
+            270.0,
+            45.0,
+            135.0,
+            225.0,
+            315.0,
+        ]
+    )
     # Try progressively longer stubs if closer ones hit keepouts
-    extra_steps = [stub_extra_mm, stub_extra_mm + 0.4, stub_extra_mm + 0.9, stub_extra_mm + 1.5]
+    extra_steps = [
+        stub_extra_mm,
+        stub_extra_mm + 0.4,
+        stub_extra_mm + 0.9,
+        stub_extra_mm + 1.5,
+    ]
     relevant = [o for o in obstacles if _obstacle_applies_to_layer(o, layer)]
 
     for extra in extra_steps:
@@ -426,7 +451,9 @@ def compute_fanout_candidate(
             # Check via clearance against all obstacles on any layer (vias are through-hole)
             blocked = False
             for obs in obstacles:
-                if circle_intersects_polygon(vx, vy, via_r + rules.min_clearance_mm * 0.5, obs.polygon):
+                if circle_intersects_polygon(
+                    vx, vy, via_r + rules.min_clearance_mm * 0.5, obs.polygon
+                ):
                     blocked = True
                     break
             if blocked:
@@ -453,7 +480,7 @@ def compute_fanout_candidate(
 
 def compute_decoupling_position(
     ic_power_pin_xy: tuple[float, float],
-    board_bbox: Optional[tuple[float, float, float, float]],
+    board_bbox: tuple[float, float, float, float] | None,
     obstacles: Sequence[KeepoutObstacle],
     *,
     max_dist_mm: float = MAX_DECOUPLING_DISTANCE_MM,
@@ -494,7 +521,7 @@ class SilkscreenFootprint:
     x_mm: float
     y_mm: float
     bbox: tuple[float, float, float, float]
-    fab_bbox: Optional[tuple[float, float, float, float]] = None
+    fab_bbox: tuple[float, float, float, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -547,7 +574,9 @@ def _normalize_silk_sides(side: str) -> tuple[str, ...]:
         return ("F",)
     if s in ("both", "fb", "bf", "all"):
         return ("F", "B")
-    raise ValueError(f"Unsupported silkscreen side: {side!r} (expected 'B', 'F', or 'both')")
+    raise ValueError(
+        f"Unsupported silkscreen side: {side!r} (expected 'B', 'F', or 'both')"
+    )
 
 
 def _ref_alpha_prefix(ref: str) -> str:
@@ -593,7 +622,7 @@ def _side_obstacles_from_arg(
 def _side_silk_graphic_obstacles_from_arg(
     obstacles: Any,
     target_side: str,
-) -> list[tuple[Optional[str], tuple[float, float, float, float]]]:
+) -> list[tuple[str | None, tuple[float, float, float, float]]]:
     if isinstance(obstacles, dict):
         seq = (
             obstacles.get(target_side)
@@ -603,7 +632,7 @@ def _side_silk_graphic_obstacles_from_arg(
         )
     else:
         seq = obstacles or ()
-    out: list[tuple[Optional[str], tuple[float, float, float, float]]] = []
+    out: list[tuple[str | None, tuple[float, float, float, float]]] = []
     for owner_ref, bbox in seq:
         out.append((owner_ref, tuple(float(v) for v in bbox)))  # type: ignore[arg-type]
     return out
@@ -626,7 +655,8 @@ def compute_silkscreen_label_positions(
     max_radius_mm: float = 4.0,
     prefer_clear_of_bodies: bool = True,
     on_overflow: str = "hide",
-    fab_obstacles: Optional[Sequence[tuple[str, tuple[float, float, float, float]]]] = None,
+    fab_obstacles: Sequence[tuple[str, tuple[float, float, float, float]]]
+    | None = None,
     silk_graphic_obstacles: Any = (),
     silk_margin_mm: float = 0.15,
 ) -> SilkscreenPlacementResult:
@@ -673,9 +703,7 @@ def compute_silkscreen_label_positions(
 
     for target_side in target_sides:
         side_fps = [
-            fp
-            for fp in footprints
-            if fp.side.strip().upper().startswith(target_side)
+            fp for fp in footprints if fp.side.strip().upper().startswith(target_side)
         ]
         side_fps.sort(key=lambda fp: (round(fp.y_mm, 4), round(fp.x_mm, 4), fp.ref))
 
@@ -689,9 +717,7 @@ def compute_silkscreen_label_positions(
             side_fabs = list(fab_obstacles)
         else:
             side_fabs = [
-                (fp.ref, fp.fab_bbox)
-                for fp in side_fps
-                if fp.fab_bbox is not None
+                (fp.ref, fp.fab_bbox) for fp in side_fps if fp.fab_bbox is not None
             ]
 
         for fp in side_fps:
@@ -722,10 +748,15 @@ def compute_silkscreen_label_positions(
                     )
                     continue
 
-                best_clean: Optional[tuple[tuple[float, int, int], SilkscreenPlacedLabel]] = None
-                best_fallback: Optional[
-                    tuple[tuple[int, float, float, float, int, int], SilkscreenPlacedLabel]
-                ] = None
+                best_clean: (
+                    tuple[tuple[float, int, int], SilkscreenPlacedLabel] | None
+                ) = None
+                best_fallback: (
+                    tuple[
+                        tuple[int, float, float, float, int, int], SilkscreenPlacedLabel
+                    ]
+                    | None
+                ) = None
 
                 for r in rings:
                     diag = r * inv_sqrt2
@@ -781,9 +812,13 @@ def compute_silkscreen_label_positions(
                                 if ref_b != fp.ref
                             )
 
-                            if not (out_of_bounds or hits_pad or hits_text or hits_silk):
+                            if not (
+                                out_of_bounds or hits_pad or hits_text or hits_silk
+                            ):
                                 body_penalty = (
-                                    2.0 if (prefer_clear_of_bodies and overlaps_body) else 0.0
+                                    2.0
+                                    if (prefer_clear_of_bodies and overlaps_body)
+                                    else 0.0
                                 )
                                 score = (round(r + body_penalty, 6), dir_idx, ang_idx)
                                 if best_clean is None or score < best_clean[0]:
@@ -872,14 +907,18 @@ def _parse_fp_lib_table(table_path: Path) -> dict[str, Path]:
         return mapping
     try:
         root = sexp.load_file(table_path)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return mapping
     for lib in sexp.find_all(root, "lib"):
         name = sexp.atom(lib, "name")
         uri = sexp.atom(lib, "uri")
         if name and uri:
             expanded = uri.replace("${KIPRJMOD}", str(table_path.parent))
-            for env_var in ("KICAD10_FOOTPRINT_DIR", "KICAD9_FOOTPRINT_DIR", "KICAD_FOOTPRINT_DIR"):
+            for env_var in (
+                "KICAD10_FOOTPRINT_DIR",
+                "KICAD9_FOOTPRINT_DIR",
+                "KICAD_FOOTPRINT_DIR",
+            ):
                 if f"${{{env_var}}}" in expanded:
                     base = os.environ.get(env_var, str(_MACOS_FP_DIR))
                     expanded = expanded.replace(f"${{{env_var}}}", base)
@@ -897,7 +936,11 @@ def find_footprint_lib_dir(
             return table[lib_name]
 
     search_roots: list[Path] = []
-    for env_var in ("KICAD10_FOOTPRINT_DIR", "KICAD9_FOOTPRINT_DIR", "KICAD_FOOTPRINT_DIR"):
+    for env_var in (
+        "KICAD10_FOOTPRINT_DIR",
+        "KICAD9_FOOTPRINT_DIR",
+        "KICAD_FOOTPRINT_DIR",
+    ):
         val = os.environ.get(env_var)
         if val:
             search_roots.append(Path(val))
@@ -919,7 +962,9 @@ def load_footprint(lib_fp: str, project_dir: Path | str | None = None) -> Any:
     """Load a ``Library:Footprint`` via ``pcbnew.FootprintLoad`` and set its ``LIB_ID``."""
     pn = _require_pcbnew()
     if ":" not in lib_fp:
-        raise ValueError(f"Footprint must use 'Library:Footprint' format, got {lib_fp!r}")
+        raise ValueError(
+            f"Footprint must use 'Library:Footprint' format, got {lib_fp!r}"
+        )
     lib_name, fp_name = lib_fp.split(":", 1)
     lib_dir = find_footprint_lib_dir(lib_name, project_dir=project_dir)
     fp = pn.FootprintLoad(str(lib_dir), fp_name)
@@ -1035,18 +1080,54 @@ def get_keepout_obstacles(
         ref = fp.GetReference()
         if hasattr(fp, "Zones"):
             for idx, zone in enumerate(fp.Zones()):
-                obstacles.extend(_extract_zone_obstacles(zone, source=f"{ref}_zone_{idx}"))
+                obstacles.extend(
+                    _extract_zone_obstacles(zone, source=f"{ref}_zone_{idx}")
+                )
 
     # Board-edge copper clearance margin strips (4 strips framing Edge.Cuts)
     min_x, min_y, max_x, max_y = _board_bbox_mm(board)
     if max_x > min_x and max_y > min_y and edge_margin_mm > 0:
         m = edge_margin_mm
-        pad_out = 5.0  # extend outward beyond Edge.Cuts so outside-board points are blocked
+        pad_out = (
+            5.0  # extend outward beyond Edge.Cuts so outside-board points are blocked
+        )
         edge_strips = [
-            ("edge_top", [(min_x - pad_out, min_y - pad_out), (max_x + pad_out, min_y - pad_out), (max_x + pad_out, min_y + m), (min_x - pad_out, min_y + m)]),
-            ("edge_bottom", [(min_x - pad_out, max_y - m), (max_x + pad_out, max_y - m), (max_x + pad_out, max_y + pad_out), (min_x - pad_out, max_y + pad_out)]),
-            ("edge_left", [(min_x - pad_out, min_y - pad_out), (min_x + m, min_y - pad_out), (min_x + m, max_y + pad_out), (min_x - pad_out, max_y + pad_out)]),
-            ("edge_right", [(max_x - m, min_y - pad_out), (max_x + pad_out, min_y - pad_out), (max_x + pad_out, max_y + pad_out), (max_x - m, max_y + pad_out)]),
+            (
+                "edge_top",
+                [
+                    (min_x - pad_out, min_y - pad_out),
+                    (max_x + pad_out, min_y - pad_out),
+                    (max_x + pad_out, min_y + m),
+                    (min_x - pad_out, min_y + m),
+                ],
+            ),
+            (
+                "edge_bottom",
+                [
+                    (min_x - pad_out, max_y - m),
+                    (max_x + pad_out, max_y - m),
+                    (max_x + pad_out, max_y + pad_out),
+                    (min_x - pad_out, max_y + pad_out),
+                ],
+            ),
+            (
+                "edge_left",
+                [
+                    (min_x - pad_out, min_y - pad_out),
+                    (min_x + m, min_y - pad_out),
+                    (min_x + m, max_y + pad_out),
+                    (min_x - pad_out, max_y + pad_out),
+                ],
+            ),
+            (
+                "edge_right",
+                [
+                    (max_x - m, min_y - pad_out),
+                    (max_x + pad_out, min_y - pad_out),
+                    (max_x + pad_out, max_y + pad_out),
+                    (max_x - m, max_y + pad_out),
+                ],
+            ),
         ]
         for name, poly in edge_strips:
             obstacles.append(
@@ -1060,14 +1141,18 @@ def fanout_pad(
     board: Any,
     pad: Any,
     rules: BoardRules,
-    obstacles: Optional[Sequence[KeepoutObstacle]] = None,
+    obstacles: Sequence[KeepoutObstacle] | None = None,
     *,
     add_to_board: bool = True,
 ) -> FanoutResult:
     """Compute (and optionally emit) an obstacle-free off-pad dog-bone stub and via."""
     pn = _require_pcbnew()
-    obs = list(obstacles) if obstacles is not None else get_keepout_obstacles(
-        board, edge_margin_mm=rules.min_copper_edge_clearance_mm
+    obs = (
+        list(obstacles)
+        if obstacles is not None
+        else get_keepout_obstacles(
+            board, edge_margin_mm=rules.min_copper_edge_clearance_mm
+        )
     )
     pos = pad.GetPosition()
     sz = pad.GetSize()
@@ -1163,7 +1248,9 @@ def place_fiducials(
         raise ValueError(f"Unsupported fiducial side: {side!r}")
 
     bbox = _board_bbox_mm(board)
-    obstacles = get_keepout_obstacles(board, edge_margin_mm=0.30) + _footprint_obstacles(board)
+    obstacles = get_keepout_obstacles(
+        board, edge_margin_mm=0.30
+    ) + _footprint_obstacles(board)
 
     placed_fps: list[Any] = []
     fid_idx = 1
@@ -1218,8 +1305,8 @@ def place_board_label(
     date: str,
     *,
     layer: str = "B.SilkS",
-    x_mm: Optional[float] = None,
-    y_mm: Optional[float] = None,
+    x_mm: float | None = None,
+    y_mm: float | None = None,
     height_mm: float = 1.0,
     thickness_mm: float = 0.15,
 ) -> Any:
@@ -1235,11 +1322,13 @@ def place_board_label(
         )
 
     if x_mm is None or y_mm is None:
-        min_x, min_y, max_x, max_y = _board_bbox_mm(board)
+        min_x, _min_y, max_x, max_y = _board_bbox_mm(board)
         x_mm = (min_x + max_x) / 2.0 if x_mm is None else x_mm
         y_mm = max_y - 2.5 if y_mm is None else y_mm
 
-    label_text = " ".join(part for part in (title.strip(), rev.strip(), date.strip()) if part)
+    label_text = " ".join(
+        part for part in (title.strip(), rev.strip(), date.strip()) if part
+    )
     txt = pn.PCB_TEXT(board)
     txt.SetText(label_text)
     txt.SetLayer(_resolve_layer_id(board, layer))
@@ -1252,7 +1341,105 @@ def place_board_label(
     return txt
 
 
-def _extract_fp_fab_bbox_mm(fp: Any, fab_layer_id: int) -> Optional[tuple[float, float, float, float]]:
+def qr_keepout_rect(
+    x_mm: float,
+    y_mm: float,
+    *,
+    size_mm: float = QR_SIZE_MM,
+    margin_mm: float = QR_KEEPOUT_MARGIN_MM,
+    centered: bool = False,
+) -> tuple[float, float, float, float]:
+    """Return ``(x0, y0, x1, y1)`` for a ``5 x 5 mm`` QR box expanded by ``±margin_mm``."""
+    if centered:
+        half = float(size_mm) * 0.5
+        x0, y0, x1, y1 = x_mm - half, y_mm - half, x_mm + half, y_mm + half
+    else:
+        x0, y0, x1, y1 = (
+            float(x_mm),
+            float(y_mm),
+            x_mm + float(size_mm),
+            y_mm + float(size_mm),
+        )
+    m = float(margin_mm)
+    return (round(x0 - m, 4), round(y0 - m, 4), round(x1 + m, 4), round(y1 + m, 4))
+
+
+def set_board_origin(board: Any, x_mm: float, y_mm: float) -> None:
+    """Align KiCad grid and auxiliary/drill origins to board-local ``(x_mm, y_mm)``."""
+    ds = board.GetDesignSettings()
+    origin = _mm_pt(x_mm, y_mm)
+    if hasattr(ds, "SetGridOrigin"):
+        ds.SetGridOrigin(origin)
+    if hasattr(ds, "SetAuxOrigin"):
+        ds.SetAuxOrigin(origin)
+
+
+def add_qr_keepout(
+    board: Any,
+    x_mm: float,
+    y_mm: float,
+    *,
+    side: str = "B",
+    size_mm: float = QR_SIZE_MM,
+    margin_mm: float = QR_KEEPOUT_MARGIN_MM,
+    centered: bool = False,
+    no_copperpour: bool = False,
+) -> Any:
+    """Reserve a ``5 x 5 mm`` (``±0.5 mm`` margin) QR ``RULE_AREA`` blocking tracks and vias."""
+    pn = _require_pcbnew()
+    x0, y0, x1, y1 = qr_keepout_rect(
+        x_mm, y_mm, size_mm=size_mm, margin_mm=margin_mm, centered=centered
+    )
+    target_sides = _normalize_silk_sides(side)
+    layers = [f"{s}.Cu" for s in target_sides]
+    zone = pn.ZONE(board)
+    zone.SetIsRuleArea(True)
+    lset = pn.LSET()
+    for lname in layers:
+        lset.AddLayer(_resolve_layer_id(board, lname))
+    zone.SetLayerSet(lset)
+    zone.SetDoNotAllowTracks(True)
+    zone.SetDoNotAllowVias(True)
+    zone.SetDoNotAllowPads(False)
+    if hasattr(zone, "SetDoNotAllowZoneFills"):
+        zone.SetDoNotAllowZoneFills(no_copperpour)
+    elif hasattr(zone, "SetDoNotAllowCopperPour"):
+        zone.SetDoNotAllowCopperPour(no_copperpour)
+    outline = zone.Outline()
+    outline.NewOutline()
+    for px, py in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+        outline.Append(pn.FromMM(px), pn.FromMM(py))
+    board.Add(zone)
+    return zone
+
+
+def _pad_solder_mask_expansion_mm(
+    pn: Any, board: Any, pad: Any, mask_layer: int
+) -> float:
+    """Return effective solder-mask expansion in mm for *pad* on *mask_layer*.
+
+    In KiCad 10, ``pad.GetLocalSolderMaskMargin()`` returns ``None`` when a pad
+    inherits board defaults. Prefer ``pad.GetSolderMaskExpansion(mask_layer)``
+    with fallback to ``board.GetDesignSettings().m_SolderMaskExpansion``.
+    """
+    val = None
+    if hasattr(pad, "GetSolderMaskExpansion"):
+        try:
+            val = pad.GetSolderMaskExpansion(mask_layer)
+        except TypeError:
+            val = None
+    if val is None and hasattr(pad, "GetLocalSolderMaskMargin"):
+        val = pad.GetLocalSolderMaskMargin()
+    if val is None and hasattr(board, "GetDesignSettings"):
+        ds = board.GetDesignSettings()
+        if hasattr(ds, "m_SolderMaskExpansion"):
+            val = ds.m_SolderMaskExpansion
+    return max(0.0, float(pn.ToMM(val))) if val is not None else 0.0
+
+
+def _extract_fp_fab_bbox_mm(
+    fp: Any, fab_layer_id: int
+) -> tuple[float, float, float, float] | None:
     pn = _require_pcbnew()
     xs0: list[float] = []
     ys0: list[float] = []
@@ -1304,7 +1491,7 @@ def place_silkscreen_labels(
     pad_obs_by_side: dict[str, list[tuple[float, float, float, float]]] = {}
     text_obs_by_side: dict[str, list[tuple[float, float, float, float]]] = {}
     silk_graphic_obs_by_side: dict[
-        str, list[tuple[Optional[str], tuple[float, float, float, float]]]
+        str, list[tuple[str | None, tuple[float, float, float, float]]]
     ] = {}
     fp_infos: list[SilkscreenFootprint] = []
     target_fps_by_ref: dict[str, Any] = {}
@@ -1318,7 +1505,7 @@ def place_silkscreen_labels(
         side_pads: list[tuple[float, float, float, float]] = []
         side_texts: list[tuple[float, float, float, float]] = []
         side_silk_graphics: list[
-            tuple[Optional[str], tuple[float, float, float, float]]
+            tuple[str | None, tuple[float, float, float, float]]
         ] = []
 
         # 1. Board-level PCB_TEXT and non-text silkscreen drawings on target silkscreen layer
@@ -1337,9 +1524,8 @@ def place_silkscreen_labels(
             )
             if itype == pn.PCB_TEXT_T:
                 side_texts.append(bbox_tuple)
-            elif (
-                (not hasattr(pn, "PCB_FIELD_T") or itype != pn.PCB_FIELD_T)
-                and (not hasattr(pn, "PCB_TEXTBOX_T") or itype != pn.PCB_TEXTBOX_T)
+            elif (not hasattr(pn, "PCB_FIELD_T") or itype != pn.PCB_FIELD_T) and (
+                not hasattr(pn, "PCB_TEXTBOX_T") or itype != pn.PCB_TEXTBOX_T
             ):
                 side_silk_graphics.append((None, bbox_tuple))
 
@@ -1379,10 +1565,10 @@ def place_silkscreen_labels(
 
                 mask_exp = 0.0
                 if pad.IsOnLayer(mask_layer):
-                    if hasattr(pad, "GetLocalSolderMaskMargin"):
-                        local_mask = pad.GetLocalSolderMaskMargin()
-                        if local_mask is not None:
-                            mask_exp = max(mask_exp, pn.ToMM(local_mask))
+                    mask_exp = max(
+                        mask_exp,
+                        _pad_solder_mask_expansion_mm(pn, board, pad, mask_layer),
+                    )
                     if is_fid:
                         mask_exp = max(mask_exp, 0.5)
 
@@ -1517,7 +1703,11 @@ def open_board(board_path: Path | str) -> Any:
 def save_board(board: Any, board_path: Path | str | None = None) -> Path:
     """Save *board* via ``pcbnew.SaveBoard``."""
     pn = _require_pcbnew()
-    target = Path(board_path).resolve() if board_path is not None else Path(board.GetFileName())
+    target = (
+        Path(board_path).resolve()
+        if board_path is not None
+        else Path(board.GetFileName())
+    )
     pn.SaveBoard(str(target), board)
     return target
 
@@ -1527,7 +1717,7 @@ def move_footprint(
     ref: str,
     x_mm: float,
     y_mm: float,
-    rot_deg: Optional[float] = None,
+    rot_deg: float | None = None,
 ) -> Any:
     """Move a single footprint by reference designator in place (0-diff on all other items)."""
     fp = board.FindFootprintByReference(ref)
@@ -1598,12 +1788,16 @@ def sync_schematic_fields(
             fp.SetDNP(comp.dnp)
             changed.append("DNP")
         desc = comp.properties.get("Description") or comp.description
-        if (desc or "Description" in comp.properties) and fp.GetFieldText("Description") != desc:
+        if (desc or "Description" in comp.properties) and fp.GetFieldText(
+            "Description"
+        ) != desc:
             _set_hidden_field(fp, "Description", desc)
             changed.append("Description")
         comp_datasheet = getattr(comp, "datasheet", "") or ""
         ds = comp.properties.get("Datasheet") or comp_datasheet
-        if (ds or "Datasheet" in comp.properties) and fp.GetFieldText("Datasheet") != ds:
+        if (ds or "Datasheet" in comp.properties) and fp.GetFieldText(
+            "Datasheet"
+        ) != ds:
             _set_hidden_field(fp, "Datasheet", ds)
             changed.append("Datasheet")
         for key in fields:
@@ -1625,6 +1819,8 @@ def refill_zones(board: Any) -> None:
         board.BuildConnectivity()
     filler = pn.ZONE_FILLER(board)
     filler.Fill(board.Zones())
+    if hasattr(board, "BuildConnectivity"):
+        board.BuildConnectivity()
 
 
 # ---------------------------------------------------------------------------
@@ -1642,7 +1838,7 @@ class PcbBuilder:
         sch_path: Path | str | None = None,
         pro_path: Path | str | None = None,
         fab_preset: str = "jlcpcb-2layer-std",
-        netlist: Optional[hw_netlist.Netlist] = None,
+        netlist: hw_netlist.Netlist | None = None,
         create_new: bool = True,
         seed_pro: bool = True,
     ) -> None:
@@ -1666,7 +1862,9 @@ class PcbBuilder:
             else None
         )
         if pro_rules is not None:
-            violations = fab_presets.validate_rules_against_preset(pro_rules, self.preset)
+            violations = fab_presets.validate_rules_against_preset(
+                pro_rules, self.preset
+            )
             if violations and not seed_pro:
                 raise ValueError(
                     f".kicad_pro rules violate Fab Preset {self.preset.id}: "
@@ -1704,6 +1902,10 @@ class PcbBuilder:
         ):
             if hasattr(ds, attr):
                 setattr(ds, attr, pn.FromMM(val))
+        if hasattr(ds, "m_TentViasFront"):
+            ds.m_TentViasFront = True
+        if hasattr(ds, "m_TentViasBack"):
+            ds.m_TentViasBack = True
 
     def _register_nets(self) -> None:
         pn = _require_pcbnew()
@@ -1721,20 +1923,35 @@ class PcbBuilder:
             self.board.Add(net)
         return net
 
+    def set_board_origin(self, x_mm: float, y_mm: float) -> None:
+        """Align KiCad grid and auxiliary/drill origins to board-local ``(x_mm, y_mm)``."""
+        set_board_origin(self.board, x_mm, y_mm)
+
     def set_board_outline(
-        self, x_mm: float, y_mm: float, width_mm: float, height_mm: float
+        self,
+        x_mm: float,
+        y_mm: float,
+        width_mm: float,
+        height_mm: float,
+        *,
+        set_origin: bool = True,
     ) -> None:
-        """Draw a rectangular ``Edge.Cuts`` outline."""
+        """Draw a rectangular ``Edge.Cuts`` outline and optionally align board origins."""
         pts = [
             (x_mm, y_mm),
             (x_mm + width_mm, y_mm),
             (x_mm + width_mm, y_mm + height_mm),
             (x_mm, y_mm + height_mm),
         ]
-        self.set_board_polygon(pts)
+        self.set_board_polygon(pts, set_origin=set_origin)
 
-    def set_board_polygon(self, points_mm: Sequence[tuple[float, float]]) -> None:
-        """Draw a closed polygonal ``Edge.Cuts`` outline."""
+    def set_board_polygon(
+        self,
+        points_mm: Sequence[tuple[float, float]],
+        *,
+        set_origin: bool = True,
+    ) -> None:
+        """Draw a closed polygonal ``Edge.Cuts`` outline and optionally align board origins."""
         pn = _require_pcbnew()
         n = len(points_mm)
         if n < 3:
@@ -1747,6 +1964,10 @@ class PcbBuilder:
             seg.SetEnd(_mm_pt(*points_mm[(i + 1) % n]))
             seg.SetWidth(pn.FromMM(0.1))
             self.board.Add(seg)
+        if set_origin:
+            min_x = min(pt[0] for pt in points_mm)
+            min_y = min(pt[1] for pt in points_mm)
+            set_board_origin(self.board, min_x, min_y)
 
     def place_from_schematic(
         self,
@@ -1756,7 +1977,7 @@ class PcbBuilder:
         rot_deg: float = 0.0,
         side: str = "F",
         *,
-        footprint_override: Optional[str] = None,
+        footprint_override: str | None = None,
     ) -> Any:
         """Place a schematic component with full ``LIB_ID``, BOM fields, DNP, and pad nets."""
         pn = _require_pcbnew()
@@ -1857,16 +2078,18 @@ class PcbBuilder:
         ic_ref: str,
         power_pin: str,
         *,
-        offset_mm: Optional[tuple[float, float]] = None,
+        offset_mm: tuple[float, float] | None = None,
         rot_deg: float = 0.0,
-        side: Optional[str] = None,
+        side: str | None = None,
         max_dist_mm: float = MAX_DECOUPLING_DISTANCE_MM,
     ) -> Any:
         """Place bypass capacitor *cap_ref* within ``<max_dist_mm`` of *ic_ref*.*power_pin*."""
         pn = _require_pcbnew()
         ic = self.board.FindFootprintByReference(ic_ref)
         if ic is None:
-            raise KeyError(f"IC {ic_ref!r} must be placed before decoupling cap {cap_ref!r}")
+            raise KeyError(
+                f"IC {ic_ref!r} must be placed before decoupling cap {cap_ref!r}"
+            )
         pad = ic.FindPadByNumber(str(power_pin))
         if pad is None:
             raise KeyError(f"Pin {power_pin!r} not found on {ic_ref!r}")
@@ -1890,7 +2113,9 @@ class PcbBuilder:
                 (px, py), bbox, obs, max_dist_mm=max_dist_mm, layer=layer
             )
 
-        return self.place_from_schematic(cap_ref, cx, cy, rot_deg=rot_deg, side=target_side)
+        return self.place_from_schematic(
+            cap_ref, cx, cy, rot_deg=rot_deg, side=target_side
+        )
 
     def add_track(
         self,
@@ -1899,7 +2124,7 @@ class PcbBuilder:
         net_name: str,
         *,
         layer: str = "F.Cu",
-        width_mm: Optional[float] = None,
+        width_mm: float | None = None,
     ) -> Any:
         """Add a copper track segment respecting Fab Preset width floor."""
         pn = _require_pcbnew()
@@ -1924,8 +2149,8 @@ class PcbBuilder:
         xy_mm: tuple[float, float],
         net_name: str,
         *,
-        size_mm: Optional[float] = None,
-        drill_mm: Optional[float] = None,
+        size_mm: float | None = None,
+        drill_mm: float | None = None,
         layers: tuple[str, str] = ("F.Cu", "B.Cu"),
     ) -> Any:
         """Add a through-hole via respecting Fab Preset diameter, drill, and annular floors."""
@@ -1934,9 +2159,13 @@ class PcbBuilder:
         dr = self.rules.default_via_drill_mm if drill_mm is None else drill_mm
         annular = (sz - dr) / 2.0
         if sz + 1e-9 < self.rules.min_via_diameter_mm:
-            raise ValueError(f"Via size {sz:.3f} mm < floor {self.rules.min_via_diameter_mm:.3f} mm")
+            raise ValueError(
+                f"Via size {sz:.3f} mm < floor {self.rules.min_via_diameter_mm:.3f} mm"
+            )
         if dr + 1e-9 < self.rules.min_via_drill_mm:
-            raise ValueError(f"Via drill {dr:.3f} mm < floor {self.rules.min_via_drill_mm:.3f} mm")
+            raise ValueError(
+                f"Via drill {dr:.3f} mm < floor {self.rules.min_via_drill_mm:.3f} mm"
+            )
         if annular + 1e-9 < self.rules.min_via_annular_width_mm:
             raise ValueError(
                 f"Via annular ring {annular:.3f} mm < floor {self.rules.min_via_annular_width_mm:.3f} mm"
@@ -1958,9 +2187,9 @@ class PcbBuilder:
         self,
         net_name: str,
         layer: str,
-        polygon_mm: Optional[Sequence[tuple[float, float]]] = None,
+        polygon_mm: Sequence[tuple[float, float]] | None = None,
         *,
-        clearance_mm: Optional[float] = None,
+        clearance_mm: float | None = None,
         min_thickness_mm: float = 0.20,
         thermal_gap_mm: float = 0.20,
         thermal_bridge_mm: float = 0.25,
@@ -1980,7 +2209,11 @@ class PcbBuilder:
         zone.SetLayer(_resolve_layer_id(self.board, layer))
         zone.SetNet(self.ensure_net(net_name))
         zone.SetLocalClearance(
-            pn.FromMM(self.rules.default_clearance_mm if clearance_mm is None else clearance_mm)
+            pn.FromMM(
+                self.rules.default_clearance_mm
+                if clearance_mm is None
+                else clearance_mm
+            )
         )
         zone.SetMinThickness(pn.FromMM(min_thickness_mm))
         if hasattr(zone, "SetThermalReliefGap"):
@@ -2030,6 +2263,29 @@ class PcbBuilder:
         self.board.Add(zone)
         return zone
 
+    def add_qr_keepout(
+        self,
+        x_mm: float,
+        y_mm: float,
+        *,
+        side: str = "B",
+        size_mm: float = QR_SIZE_MM,
+        margin_mm: float = QR_KEEPOUT_MARGIN_MM,
+        centered: bool = False,
+        no_copperpour: bool = False,
+    ) -> Any:
+        """Reserve a ``5 x 5 mm`` (``±0.5 mm`` margin) QR ``RULE_AREA`` on ``self.board``."""
+        return add_qr_keepout(
+            self.board,
+            x_mm,
+            y_mm,
+            side=side,
+            size_mm=size_mm,
+            margin_mm=margin_mm,
+            centered=centered,
+            no_copperpour=no_copperpour,
+        )
+
     def place_fiducials(
         self,
         side: str = "auto",
@@ -2054,8 +2310,8 @@ class PcbBuilder:
         date: str,
         *,
         layer: str = "B.SilkS",
-        x_mm: Optional[float] = None,
-        y_mm: Optional[float] = None,
+        x_mm: float | None = None,
+        y_mm: float | None = None,
         height_mm: float = 1.0,
         thickness_mm: float = 0.15,
     ) -> Any:
@@ -2119,8 +2375,9 @@ class PcbBuilder:
         *,
         clear_unlocked: bool = False,
         pour_layers: Sequence[str] = ("B.Cu",),
-        add_stitching_vias: Optional[bool] = None,
+        add_stitching_vias: bool | None = None,
         stitch_pitch_mm: float = 5.0,
+        stitch_voids: bool = False,
         add_pour_zones: bool = True,
         refill: bool = True,
     ) -> Any:
@@ -2135,6 +2392,7 @@ class PcbBuilder:
             pour_layers=pour_layers,
             add_stitching_vias=add_stitching_vias,
             stitch_pitch_mm=stitch_pitch_mm,
+            stitch_voids=stitch_voids,
             add_pour_zones=add_pour_zones,
             refill=refill,
         )

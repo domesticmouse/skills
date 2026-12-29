@@ -9,7 +9,7 @@ description: >-
 
 # KiCad 10 Schematic Authoring
 
-Author and maintain single-sheet KiCad 10 `.kicad_sch` files via versioned Python generator scripts (typically `scripts/gen_sch.py`) using `kicad_sch_builder.py`, `sch_lint.py`, and `sch_check.py`. See [references/glossary.md](references/glossary.md) for canonical term definitions.
+Author and maintain single-sheet KiCad 10 `.kicad_sch` files via versioned Python generator scripts (typically `scripts/gen_sch.py`) using `kicad_sch_builder.py`, `sch_lint.py`, and `sch_check.py`. See [references/glossary.md](references/glossary.md) for canonical term definitions and [references/kicad10-traps.md](references/kicad10-traps.md) for KiCad 10 symbol, orientation, and ERC pitfalls.
 
 ## Prerequisites (Always Check First)
 

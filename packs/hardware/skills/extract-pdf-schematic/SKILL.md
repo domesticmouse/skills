@@ -13,7 +13,7 @@ Extract a single schematic page from a PDF into a cropped, upright, lossless vec
 
 ## Prerequisites & Tool Audit
 
-macOS only — before running `extract_schematic.py`, verify `python3`, `osascript` (built into macOS), and `swift` (Xcode Command Line Tools) are installed and usable:
+macOS only (uses JXA/PDFKit via `osascript` and `CoreGraphics` via `swift`) — before running `extract_schematic.py`, verify `python3`, `osascript` (built into macOS), and `swift` (Xcode Command Line Tools) are installed and usable:
 
 ```bash
 python3 --version

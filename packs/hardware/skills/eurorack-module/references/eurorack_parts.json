@@ -58,6 +58,29 @@
       "verified_kicad_version": "10.0.1"
     },
     {
+      "id": "Toggle_SPDT_Mini_1_4_40",
+      "footprint": "Button_Switch_THT:SW_CK_JS202011CQN_DPDT_Straight",
+      "anchor_offset_mm": [2.5, 1.65],
+      "panel_cutout_mm": 6.2,
+      "back_pad_mm": 8.2,
+      "nut_od_mm": 9.0,
+      "default_knob_od_mm": 9.0,
+      "min_pitch_mm": 13.0,
+      "mount_side": "F",
+      "verified_kicad_version": "10.0.1"
+    },
+    {
+      "id": "SW_Push_12mm",
+      "footprint": "Button_Switch_THT:SW_PUSH-12mm",
+      "anchor_offset_mm": [6.25, 2.5],
+      "panel_cutout_mm": 12.5,
+      "nut_od_mm": 13.5,
+      "default_knob_od_mm": 13.5,
+      "min_pitch_mm": 16.0,
+      "mount_side": "F",
+      "verified_kicad_version": "10.0.1"
+    },
+    {
       "id": "Doepfer_Power_2x05",
       "footprint": "Connector_IDC:IDC-Header_2x05_P2.54mm_Vertical",
       "anchor_offset_mm": [1.27, 5.08],

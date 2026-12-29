@@ -7,7 +7,7 @@ description: >-
   component polarity indicators, 5x5 mm JLCPCB QR code placeholders, complete
   B.Fab fabrication notes, iterative silk_layout.json round-trip editing and
   KiCad GUI content/position synchronization (--diff-git, --extract, --apply,
-  and upstream PCB generator/SKiDL/Gerber sync via silk_layout.py), mm-ruler 3D
+  and upstream PCB generator/schematic/Gerber sync via silk_layout.py), mm-ruler 3D
   silkscreen previews (render_silk_preview.py), and tether-drift/collision
   inspection (silk_annotator.py --inspect) on a KiCad 10 .kicad_pcb. Use when
   annotating a generated or existing KiCad PCB for JLCPCB assembly review,
@@ -17,7 +17,7 @@ description: >-
 
 # KiCad Silkscreen & Fabrication Markup
 
-Use this workflow to turn raw footprint placements into clean, DFM-compliant top and bottom silkscreens and fabrication drawings without `silk_overlap`, `silk_over_copper`, or unreadable distant label drift.
+Standalone companion skill that operates directly on `.kicad_pcb` boards produced by `kicad-pcb-layout` (or any existing KiCad 10 board). Use it as an optional **Pre-Checkpoint 4** polish, KiCad GUI `silk_layout.json` round-trip, or `B.Fab` fabrication-notes pass to turn raw footprint placements into clean, DFM-compliant top and bottom silkscreens and fabrication drawings without `silk_overlap`, `silk_over_copper`, or unreadable distant label drift (`kicad-pcb-layout`'s `place_silkscreen_labels()` remains the fast layout-time default).
 
 Helper module and inspection CLI: [silk_annotator.py](./scripts/silk_annotator.py).
 

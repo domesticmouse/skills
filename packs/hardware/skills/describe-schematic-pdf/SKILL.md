@@ -5,7 +5,7 @@ description: >-
   signal flow, panel I/O, functional blocks, complete BOM, and verified
   pin-to-pin netlist) from a schematic PDF. Use when documenting a circuit
   schematic PDF into Markdown, extracting a BOM and netlist from a PDF
-  schematic for SKiDL/KiCad rebuilds, or auditing schematic connectivity.
+  schematic for KiCad rebuilds, or auditing schematic connectivity.
 ---
 
 # Describe Schematic PDF
@@ -66,7 +66,7 @@ xcode-select -p && swift --version
 ## Key Pitfalls
 
 - **Preserve schematic errata verbatim**: Capture silkscreen overrides (e.g., value-change callouts), mandatory transistor grades, `1%` resistor tolerances, and dielectric notes (`Film`, `Electrolytic`) in both `Metadata` and the `BOM`.
-- **Keep `NC` pins explicit**: List floating jack `.SW` contacts, intentionally unconnected transistor pins, and unused prototyping pads in the `NC` netlist row so pin-completeness verification passes and SKiDL rebuilds match.
+- **Keep `NC` pins explicit**: List floating jack `.SW` contacts, intentionally unconnected transistor pins, and unused prototyping pads in the `NC` netlist row so pin-completeness verification passes and KiCad rebuilds match.
 - **Distinguish jack types**: Mono switched jacks use `.T`, `.S`, `.SW`; stereo TRS jacks use `.T`, `.R`, `.S`.
 - **Preserve two-board labels**: On multi-PCB modules, keep Control-board vs Main-board net names distinct (e.g., `*_C` vs non-`_C`) and document the header/socket pinout mapping in `Functional Circuit Blocks`.
 - **Sandbox Swift cache**: `render_schematic_tiles.py` routes Swift/Clang module caches to user-scoped temporary directories (`describe-schematic-pdf-swift-cache-<uid>` and `describe-schematic-pdf-clang-cache-<uid>` under the system temp dir) so `CoreGraphics` runs cleanly inside sandboxes.
