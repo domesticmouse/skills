@@ -42,10 +42,25 @@ _GERBER_LAYERS_4L_BARE = (
 )
 
 
+ASSEMBLY_ECONOMIC = "economic"
+ASSEMBLY_STANDARD = "standard"
+ASSEMBLY_BARE_PCB = "bare-pcb"
+ASSEMBLY_MODES: tuple[str, ...] = (
+    ASSEMBLY_ECONOMIC,
+    ASSEMBLY_STANDARD,
+    ASSEMBLY_BARE_PCB,
+)
+
+
+def is_bare_pcb(assembly_mode: str | None) -> bool:
+    """Return True when *assembly_mode* is ``bare-pcb`` (fabrication-only, no BOM/CPL)."""
+    return assembly_mode == ASSEMBLY_BARE_PCB
+
+
 def _gerber_layers_for(copper_layer_count: int, assembly_mode: str) -> str:
     """Return the ``kicad-cli`` Gerber ``--layers`` list for the layer count and Assembly Mode."""
     is_4l = copper_layer_count >= 4
-    if assembly_mode == "bare-pcb":
+    if is_bare_pcb(assembly_mode):
         return _GERBER_LAYERS_4L_BARE if is_4l else _GERBER_LAYERS_2L_BARE
     return _GERBER_LAYERS_4L if is_4l else _GERBER_LAYERS_2L
 
@@ -102,6 +117,11 @@ class AssemblyPlan:
     front_smd_refs: list[str] = field(default_factory=list)
     back_smd_refs: list[str] = field(default_factory=list)
     error: str | None = None
+
+    @property
+    def is_bare_pcb(self) -> bool:
+        """True when this plan is fabrication-only (``bare-pcb``)."""
+        return is_bare_pcb(self.assembly_mode)
 
 
 # ---------------------------------------------------------------------------
@@ -271,7 +291,7 @@ def classify_assembly(
 
     mode = assembly_mode
     if not mode:
-        mode = "economic" if (front_smd or back_smd) else "bare-pcb"
+        mode = ASSEMBLY_ECONOMIC if (front_smd or back_smd) else ASSEMBLY_BARE_PCB
 
     plan = AssemblyPlan(
         assembly_mode=mode,
@@ -281,15 +301,15 @@ def classify_assembly(
         back_smd_refs=[f.ref for f in back_smd],
     )
 
-    if mode == "bare-pcb":
+    if plan.is_bare_pcb:
         return plan
 
-    if mode == "standard":
+    if mode == ASSEMBLY_STANDARD:
         plan.assembled = list(active)
         plan.hand_solder = []
         return plan
 
-    if mode == "economic":
+    if mode == ASSEMBLY_ECONOMIC:
         if front_smd and back_smd and not smd_side:
             plan.error = (
                 "Dual-side SMD detected under Assembly Mode 'economic': "
@@ -1387,7 +1407,7 @@ def run_release_pack(
         "gerber_files": gerber_files,
     }
 
-    if plan.assembly_mode != "bare-pcb":
+    if not plan.is_bare_pcb:
         if plan.error:
             g4_errors.append(plan.error)
         else:
@@ -1567,7 +1587,7 @@ def run_release_pack(
         pcb, resolved_preset, raw_dir, extra_catalog=extra_catalog
     )
     group3 = _run_group3_kicad_happy(pcb, sch, gerbers_dir, raw_dir)
-    if plan.assembly_mode == "bare-pcb":
+    if plan.is_bare_pcb:
         group4: dict[str, Any] = {
             "status": "fail" if export_errors else "skipped",
             "errors": export_errors,
@@ -1613,7 +1633,7 @@ def run_release_pack(
     candidate_uploads: list[tuple[Path, str]] = [
         (staged_gerber_zip, f"{board_stem}-gerbers.zip")
     ]
-    if plan.assembly_mode != "bare-pcb":
+    if not plan.is_bare_pcb:
         if staged_bom.is_file():
             candidate_uploads.append((staged_bom, f"{board_stem}-jlc-bom.csv"))
         if staged_cpl.is_file():
@@ -1686,7 +1706,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument(
         "--assembly",
-        choices=("economic", "standard", "bare-pcb"),
+        choices=ASSEMBLY_MODES,
         default=None,
         help="Assembly Mode (default: economic when SMD exists, else bare-pcb)",
     )

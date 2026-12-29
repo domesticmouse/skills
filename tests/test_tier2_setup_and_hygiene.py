@@ -2,7 +2,7 @@
 
 Runs probe_env.py live against this repository and verifies detection of:
 - envelope-follower.kicad_pro / .kicad_sch / .kicad_pcb
-- all 6 model-invoked hardware skills + setup-hardware-skills
+- all 10 domain hardware skills + setup-hardware-skills (11 total)
 - all 8 kicad-happy skills
 - local KiCad 10 / KICAD_PYTHON / ngspice / rasterizer (auto-skipped per missing binary)
 - existing AGENTS.md, docs/agents/hardware.md, .agents/hooks.json, GLOSSARY.md
@@ -62,7 +62,7 @@ class TestTier2ProbeEnvLive(unittest.TestCase):
         self.assertIsInstance(df["kicad_sch"], list)
         self.assertIsInstance(df["kicad_pcb"], list)
 
-        # Skills: 6 model-invoked + setup-hardware-skills discovered via sibling SKILLS_ROOT
+        # Skills: 10 domain skills + setup-hardware-skills discovered via sibling SKILLS_ROOT
         skills = data["skills"]
         expected_hw = {
             "kicad-schematic-author",
@@ -71,6 +71,10 @@ class TestTier2ProbeEnvLive(unittest.TestCase):
             "eurorack-module",
             "kicad-visual-qa",
             "jlcpcb-release-pack",
+            "extract-pdf-schematic",
+            "describe-schematic-pdf",
+            "eurorack-brutalist-panel",
+            "kicad-silkscreen-markup",
         }
         self.assertEqual(set(skills["hardware"].keys()), expected_hw)
         for name in expected_hw:

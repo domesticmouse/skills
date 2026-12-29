@@ -4,7 +4,7 @@ Pure Python 3.9+ stdlib-only (<2 s, zero external binaries).
 Covers:
 - probe_env.py synthetic single-board, multi-board, and missing-tool probing
 - Idempotent merge helpers for AGENTS.md, docs/agents/hardware.md, .agents/hooks.json
-- Cross-suite hygiene gate across all 7 workspace hardware SKILL.md files
+- Cross-suite hygiene gate across all 11 hardware pack SKILL.md files
 - Repo wiring for AGENTS.md and docs/agents/hardware.md
 """
 
@@ -779,6 +779,14 @@ class TestCrossSuiteSkillHygiene(unittest.TestCase):
     """Automated hygiene gate across all 11 packs/hardware/skills/*/SKILL.md files."""
 
     def test_all_eleven_skills_present_and_frontmatter_valid(self) -> None:
+        import probe_env  # type: ignore[import-not-found]
+
+        self.assertEqual(len(probe_env.HARDWARE_SKILLS), 10)
+        self.assertEqual(
+            set(probe_env.HARDWARE_SKILLS) | {probe_env.SETUP_SKILL},
+            set(ALL_ELEVEN_SKILLS),
+        )
+
         actual = sorted(
             p.name
             for p in SKILLS_ROOT.iterdir()

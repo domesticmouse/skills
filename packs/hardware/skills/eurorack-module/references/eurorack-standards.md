@@ -64,5 +64,5 @@ Mounted on the rear (`B.Cu`) with a clearly legible `-12V` / `RED` silkscreen st
 | Thickness | `1.6 mm` | `2.0 mm` |
 | Copper layers | 2-layer (`F.Cu` / `B.Cu`) | Single-sided (`F.Cu` only; **zero `B.Cu`**) |
 | Silkscreen | `F.SilkS` (and optional `B.SilkS`) | `F.SilkS` only (**zero `B.SilkS`**) |
-| Mounting / Cutout holes | NPTH (`FP_BOARD_ONLY`) | Strictly NPTH (**zero PTH**) |
+| Mounting / Cutout holes | Default grounded `PTH GND` rings on jacks/pots/switches (tented `F.Mask`, exposed `B.Mask`); LEDs remain NPTH; `--no-gnd-pour` for plain NPTH | Strictly NPTH (**zero PTH**) |
 | JLCPCB fabrication | Bare PCB (`--assembly bare-pcb`) | Aluminum PCB (`--assembly bare-pcb`, single-sided) |

@@ -12,7 +12,8 @@ It follows the four mandatory **Design Checkpoints** in `docs/agents/hardware.md
 
    - **Antigravity plugin:**
      ```bash
-     agy plugin install domesticmouse/skills/packs/hardware
+     git clone https://github.com/domesticmouse/skills.git
+     agy plugin install ./skills/packs/hardware
      ```
    - **`skills.sh`:**
      ```bash

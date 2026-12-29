@@ -20,10 +20,47 @@ import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 LAYER_NAMES: tuple[str, str] = ("F.Cu", "B.Cu")
 LAYER_TO_IDX: dict[str, int] = {"F.Cu": 0, "B.Cu": 1}
+QR_SIZE_MM = 5.0
+QR_KEEPOUT_MARGIN_MM = 0.50
+
+
+def normalize_board_sides(side: str) -> tuple[str, ...]:
+    """Normalize a side token (``'F'``, ``'B'``, ``'both'``, layer names) to ``('F',)``, ``('B',)``, or ``('F', 'B')``."""
+    s = side.strip().lower()
+    if s in ("b", "back", "b.cu", "b.silks", "b.silkscreen"):
+        return ("B",)
+    if s in ("f", "front", "f.cu", "f.silks", "f.silkscreen"):
+        return ("F",)
+    if s in ("both", "fb", "bf", "all"):
+        return ("F", "B")
+    raise ValueError(f"Unsupported board side: {side!r} (expected 'B', 'F', or 'both')")
+
+
+def qr_keepout_rect(
+    x_mm: float,
+    y_mm: float,
+    *,
+    size_mm: float = QR_SIZE_MM,
+    margin_mm: float = QR_KEEPOUT_MARGIN_MM,
+    centered: bool = False,
+) -> tuple[float, float, float, float]:
+    """Return ``(x0, y0, x1, y1)`` for a ``5 x 5 mm`` QR box expanded by ``±margin_mm``."""
+    if centered:
+        half = float(size_mm) * 0.5
+        x0, y0, x1, y1 = x_mm - half, y_mm - half, x_mm + half, y_mm + half
+    else:
+        x0, y0, x1, y1 = (
+            float(x_mm),
+            float(y_mm),
+            x_mm + float(size_mm),
+            y_mm + float(size_mm),
+        )
+    m = float(margin_mm)
+    return (round(x0 - m, 4), round(y0 - m, 4), round(x1 + m, 4), round(y1 + m, 4))
 
 
 # ---------------------------------------------------------------------------
@@ -70,39 +107,17 @@ def make_qr_keepout_zone(
     y_mm: float,
     *,
     side: str = "B",
-    size_mm: float = 5.0,
-    margin_mm: float = 0.50,
+    size_mm: float = QR_SIZE_MM,
+    margin_mm: float = QR_KEEPOUT_MARGIN_MM,
     centered: bool = False,
     no_copperpour: bool = False,
     source: str = "qr_keepout",
 ) -> KeepoutZone:
     """Create a ``5 x 5 mm`` (``±margin_mm``) QR keepout zone blocking tracks and vias."""
-    if centered:
-        half = float(size_mm) * 0.5
-        x0, y0, x1, y1 = x_mm - half, y_mm - half, x_mm + half, y_mm + half
-    else:
-        x0, y0, x1, y1 = (
-            float(x_mm),
-            float(y_mm),
-            x_mm + float(size_mm),
-            y_mm + float(size_mm),
-        )
-    m = float(margin_mm)
-    x0, y0, x1, y1 = (
-        round(x0 - m, 4),
-        round(y0 - m, 4),
-        round(x1 + m, 4),
-        round(y1 + m, 4),
+    x0, y0, x1, y1 = qr_keepout_rect(
+        x_mm, y_mm, size_mm=size_mm, margin_mm=margin_mm, centered=centered
     )
-    s = side.strip().upper()
-    if s in ("B", "BACK", "B.CU", "B.SILKS", "B.SILKSCREEN"):
-        layers: tuple[str, ...] = ("B.Cu",)
-    elif s in ("F", "FRONT", "F.CU", "F.SILKS", "F.SILKSCREEN"):
-        layers = ("F.Cu",)
-    elif s in ("BOTH", "FB", "BF", "ALL"):
-        layers = ("F.Cu", "B.Cu")
-    else:
-        raise ValueError(f"Unsupported QR keepout side: {side!r}")
+    layers = tuple(f"{s}.Cu" for s in normalize_board_sides(side))
     return KeepoutZone(
         polygon=((x0, y0), (x1, y0), (x1, y1), (x0, y1)),
         layers=layers,
@@ -2616,6 +2631,33 @@ def _add_copper_pour_zone(
     return zone
 
 
+class _TrackSeg(NamedTuple):
+    ax: float
+    ay: float
+    bx: float
+    by: float
+    half_width: float
+    net_code: int
+
+
+class _ViaCircle(NamedTuple):
+    x: float
+    y: float
+    radius: float
+    drill_radius: float
+    net_code: int
+
+
+class _PadBox(NamedTuple):
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+    drill_radius: float
+    net_code: int
+    has_hole: bool
+
+
 def stitch_gnd_voids(
     board: Any,
     gnd_net: Any = "GND",
@@ -2688,8 +2730,8 @@ def stitch_gnd_voids(
                     if ko.no_vias:
                         no_via_keepouts.append(ko)
 
-    all_segs: list[tuple[float, float, float, float, float, int]] = []
-    all_vias: list[tuple[float, float, float, float, int]] = []
+    all_segs: list[_TrackSeg] = []
+    all_vias: list[_ViaCircle] = []
     for trk in board.GetTracks():
         nc = trk.GetNetCode()
         if trk.Type() == pn.PCB_VIA_T:
@@ -2703,11 +2745,13 @@ def stitch_gnd_voids(
                 if hasattr(trk, "GetDrillValue")
                 else pn.ToMM(trk.GetDrill())
             )
-            all_vias.append((pn.ToMM(pos.x), pn.ToMM(pos.y), vw * 0.5, vd * 0.5, nc))
+            all_vias.append(
+                _ViaCircle(pn.ToMM(pos.x), pn.ToMM(pos.y), vw * 0.5, vd * 0.5, nc)
+            )
         else:
             st, en = trk.GetStart(), trk.GetEnd()
             all_segs.append(
-                (
+                _TrackSeg(
                     pn.ToMM(st.x),
                     pn.ToMM(st.y),
                     pn.ToMM(en.x),
@@ -2717,7 +2761,7 @@ def stitch_gnd_voids(
                 )
             )
 
-    pad_boxes: list[tuple[float, float, float, float, float, int, bool]] = []
+    pad_boxes: list[_PadBox] = []
     pth_gnd_pts: list[Any] = []
     for fp in board.GetFootprints():
         for pad in fp.Pads():
@@ -2740,7 +2784,7 @@ def stitch_gnd_voids(
                 )
                 else 0.0
             )
-            pad_boxes.append((px0, py0, px1, py1, dr, pnc, is_npth or dr > 0.0))
+            pad_boxes.append(_PadBox(px0, py0, px1, py1, dr, pnc, is_npth or dr > 0.0))
 
     vr = via_diam * 0.5
     vdr = via_drill * 0.5
@@ -2754,30 +2798,30 @@ def stitch_gnd_voids(
         for ko in no_via_keepouts:
             if _point_to_polygon_distance(vx, vy, ko.polygon) < vr + 0.03:
                 return False
-        for ax, ay, bx, by, hw, snc in all_segs:
+        for seg in all_segs:
             if (
-                snc != gnd_code
-                and _point_to_segment_dist(vx, vy, ax, ay, bx, by)
-                < vr + hw + clearance + 0.03
+                seg.net_code != gnd_code
+                and _point_to_segment_dist(vx, vy, seg.ax, seg.ay, seg.bx, seg.by)
+                < vr + seg.half_width + clearance + 0.03
             ):
                 return False
-        for ox, oy, orad, odr, onc in all_vias:
-            d = math.hypot(vx - ox, vy - oy)
-            if d < vdr + odr + 0.27:
+        for via in all_vias:
+            d = math.hypot(vx - via.x, vy - via.y)
+            if d < vdr + via.drill_radius + 0.27:
                 return False
-            if onc != gnd_code and d < vr + orad + clearance + 0.03:
+            if via.net_code != gnd_code and d < vr + via.radius + clearance + 0.03:
                 return False
-        for px0, py0, px1, py1, dr, pnc, has_hole in pad_boxes:
-            dx = max(0.0, px0 - vx, vx - px1)
-            dy = max(0.0, py0 - vy, vy - py1)
+        for pad in pad_boxes:
+            dx = max(0.0, pad.x0 - vx, vx - pad.x1)
+            dy = max(0.0, pad.y0 - vy, vy - pad.y1)
             d_box = math.hypot(dx, dy)
-            if not has_hole and d_box < vr + 0.16:
+            if not pad.has_hole and d_box < vr + 0.16:
                 return False
-            if pnc != gnd_code and d_box < vr + clearance + 0.03:
+            if pad.net_code != gnd_code and d_box < vr + clearance + 0.03:
                 return False
-            if has_hole:
-                pcx, pcy = (px0 + px1) * 0.5, (py0 + py1) * 0.5
-                if math.hypot(vx - pcx, vy - pcy) < vdr + dr + 0.27:
+            if pad.has_hole:
+                pcx, pcy = (pad.x0 + pad.x1) * 0.5, (pad.y0 + pad.y1) * 0.5
+                if math.hypot(vx - pcx, vy - pcy) < vdr + pad.drill_radius + 0.27:
                     return False
         return True
 
@@ -2799,7 +2843,7 @@ def stitch_gnd_voids(
             }
 
         bridges = [
-            _mm_pt(pn, vx, vy) for vx, vy, _, _, nc in all_vias if nc == gnd_code
+            _mm_pt(pn, v.x, v.y) for v in all_vias if v.net_code == gnd_code
         ] + pth_gnd_pts
 
         adj: list[set[int]] = [set() for _ in range(len(polys_meta))]
@@ -2958,7 +3002,7 @@ def stitch_gnd_voids(
                         via.SetLayerPair(pn.F_Cu, pn.B_Cu)
                         via.SetNet(net_item)
                         board.Add(via)
-                        all_vias.append((rvx, rvy, vr, vdr, gnd_code))
+                        all_vias.append(_ViaCircle(rvx, rvy, vr, vdr, gnd_code))
                         placed_pts.append((rvx, rvy))
                         void_vias += 1
                         pass_vias += 1

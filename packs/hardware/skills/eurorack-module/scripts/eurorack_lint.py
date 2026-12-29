@@ -212,7 +212,7 @@ def _reaches_rail_via_series_rpp(
     return False
 
 
-def _extract_npth_cutouts(
+def _extract_panel_cutouts(
     panel_root: list[Any],
 ) -> list[tuple[str, float, float, float]]:
     """Return list of (ref, x, y, drill_mm) for circular panel cutouts (NPTH and FR4 PTH GND)."""
@@ -336,7 +336,7 @@ def lint_eurorack(
                         nut_by_ref[ctrl.ref] = ent.nut_od_mm
                         nut_by_ref[f"H_{ctrl.ref}"] = ent.nut_od_mm
 
-            panel_cutouts = _extract_npth_cutouts(root)
+            panel_cutouts = _extract_panel_cutouts(root)
             slot_half_seg = 0.0
             slot_r = 0.0
             if es is not None:
@@ -605,7 +605,7 @@ def lint_eurorack(
     # ------------------------------------------------------------------
     if panel_path is not None:
         panel_root = sexp.load_file(panel_path)
-        panel_holes = _extract_npth_cutouts(panel_root)
+        panel_holes = _extract_panel_cutouts(panel_root)
         for ref, entry, ax, ay in control_anchors:
             exp_x = ax + eff_ox
             exp_y = ay + eff_oy

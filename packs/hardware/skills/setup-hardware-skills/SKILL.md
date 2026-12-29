@@ -20,7 +20,7 @@ python3 ./scripts/probe_env.py --pretty
 
 Report a concise summary of:
 - Detected KiCad project/design files (`*.kicad_pro`, `*.kicad_sch`, `*.kicad_pcb`, single-board vs. multi-board layout).
-- Installed workspace hardware skills (6 model-invoked + `setup-hardware-skills`) and `kicad-happy` skills (8 skills). If `missing_kicad_happy` is non-empty, **prompt the user to install `aklofas/kicad-happy`** (`npx skills add aklofas/kicad-happy`) before continuing to Step 2 — offer to run the install command for them (or let them skip if they only want bare authoring skills for now).
+- Installed hardware pack skills (10 domain skills + `setup-hardware-skills`, 11 total) and `kicad-happy` skills (8 skills). If `missing_kicad_happy` is non-empty, **prompt the user to install `aklofas/kicad-happy`** (`npx skills add aklofas/kicad-happy`) before continuing to Step 2 — offer to run the install command for them (or let them skip if they only want bare authoring skills for now).
 - Toolchain status (`kicad-cli`, `KICAD_PYTHON`/`pcbnew`, `ngspice`, rasterizer) plus optional non-blocking advisories (`pdftotext`, `pypdf`, `jsonschema` under `advisories` for `datasheets` PDF extraction and v1.4 schema validation). If any tool is missing, **warn and continue** with its remediation hint — never abort setup over a missing optional binary.
 - Existing `AGENTS.md`, `docs/agents/hardware.md`, `.agents/hooks.json`, `.gitignore` (and any missing recommended KiCad/hardware ignore patterns), `.kicad-happy.json`, `GLOSSARY.md`, and script directories.
 

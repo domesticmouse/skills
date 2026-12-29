@@ -71,14 +71,7 @@ def _part_id_to_kind(part_id: str, footprint: str = "") -> str:
         or "potentiometer" in fp_l
     ):
         return "pot"
-    if (
-        "jack" in pid_l
-        or "pj398" in pid_l
-        or "pj301" in pid_l
-        or "thonkiconn" in pid_l
-        or "jack" in fp_l
-    ):
-        return "jack"
+    # Default to "jack" for 3.5 mm jacks (pj398, pj301, thonkiconn) and unrecognized controls
     return "jack"
 
 

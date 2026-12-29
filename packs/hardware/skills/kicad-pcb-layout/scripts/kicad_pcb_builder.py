@@ -23,6 +23,12 @@ if _SCRIPT_DIR not in sys.path:
 import _hw_path  # noqa: F401
 from kicad_hw import fab_presets, sexp
 from kicad_hw import netlist as hw_netlist
+from pcb_router import (
+    QR_KEEPOUT_MARGIN_MM,
+    QR_SIZE_MM,
+    normalize_board_sides,
+    qr_keepout_rect,
+)
 
 try:
     import pcbnew  # type: ignore
@@ -34,8 +40,6 @@ MIN_FIDUCIAL_EDGE_CLEARANCE_MM = 3.85
 MAX_DECOUPLING_DISTANCE_MM = 3.0
 MIN_SILK_HEIGHT_MM = 0.80
 MIN_SILK_THICKNESS_MM = 0.15
-QR_SIZE_MM = 5.0
-QR_KEEPOUT_MARGIN_MM = 0.50
 
 _BOM_PROPERTIES = ("MPN", "Manufacturer", "LCSC", "JLCPCB_Class")
 _MACOS_FP_DIR = Path("/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints")
@@ -567,16 +571,7 @@ def estimate_silkscreen_text_size_mm(
 
 
 def _normalize_silk_sides(side: str) -> tuple[str, ...]:
-    s = side.strip().lower()
-    if s in ("b", "back", "b.cu", "b.silks", "b.silkscreen"):
-        return ("B",)
-    if s in ("f", "front", "f.cu", "f.silks", "f.silkscreen"):
-        return ("F",)
-    if s in ("both", "fb", "bf", "all"):
-        return ("F", "B")
-    raise ValueError(
-        f"Unsupported silkscreen side: {side!r} (expected 'B', 'F', or 'both')"
-    )
+    return normalize_board_sides(side)
 
 
 def _ref_alpha_prefix(ref: str) -> str:
@@ -1341,29 +1336,6 @@ def place_board_label(
     return txt
 
 
-def qr_keepout_rect(
-    x_mm: float,
-    y_mm: float,
-    *,
-    size_mm: float = QR_SIZE_MM,
-    margin_mm: float = QR_KEEPOUT_MARGIN_MM,
-    centered: bool = False,
-) -> tuple[float, float, float, float]:
-    """Return ``(x0, y0, x1, y1)`` for a ``5 x 5 mm`` QR box expanded by ``±margin_mm``."""
-    if centered:
-        half = float(size_mm) * 0.5
-        x0, y0, x1, y1 = x_mm - half, y_mm - half, x_mm + half, y_mm + half
-    else:
-        x0, y0, x1, y1 = (
-            float(x_mm),
-            float(y_mm),
-            x_mm + float(size_mm),
-            y_mm + float(size_mm),
-        )
-    m = float(margin_mm)
-    return (round(x0 - m, 4), round(y0 - m, 4), round(x1 + m, 4), round(y1 + m, 4))
-
-
 def set_board_origin(board: Any, x_mm: float, y_mm: float) -> None:
     """Align KiCad grid and auxiliary/drill origins to board-local ``(x_mm, y_mm)``."""
     ds = board.GetDesignSettings()
@@ -1372,6 +1344,39 @@ def set_board_origin(board: Any, x_mm: float, y_mm: float) -> None:
         ds.SetGridOrigin(origin)
     if hasattr(ds, "SetAuxOrigin"):
         ds.SetAuxOrigin(origin)
+
+
+def _add_rule_area_zone(
+    board: Any,
+    polygon_mm: Sequence[tuple[float, float]],
+    layers: Sequence[str] = ("F.Cu", "B.Cu"),
+    *,
+    no_tracks: bool = True,
+    no_vias: bool = True,
+    no_pads: bool = True,
+    no_copperpour: bool = True,
+) -> Any:
+    """Create and attach a board-level ``RULE_AREA`` keepout zone."""
+    pn = _require_pcbnew()
+    zone = pn.ZONE(board)
+    zone.SetIsRuleArea(True)
+    lset = pn.LSET()
+    for lname in layers:
+        lset.AddLayer(_resolve_layer_id(board, lname))
+    zone.SetLayerSet(lset)
+    zone.SetDoNotAllowTracks(no_tracks)
+    zone.SetDoNotAllowVias(no_vias)
+    zone.SetDoNotAllowPads(no_pads)
+    if hasattr(zone, "SetDoNotAllowZoneFills"):
+        zone.SetDoNotAllowZoneFills(no_copperpour)
+    elif hasattr(zone, "SetDoNotAllowCopperPour"):
+        zone.SetDoNotAllowCopperPour(no_copperpour)
+    outline = zone.Outline()
+    outline.NewOutline()
+    for px, py in polygon_mm:
+        outline.Append(pn.FromMM(px), pn.FromMM(py))
+    board.Add(zone)
+    return zone
 
 
 def add_qr_keepout(
@@ -1386,31 +1391,19 @@ def add_qr_keepout(
     no_copperpour: bool = False,
 ) -> Any:
     """Reserve a ``5 x 5 mm`` (``±0.5 mm`` margin) QR ``RULE_AREA`` blocking tracks and vias."""
-    pn = _require_pcbnew()
     x0, y0, x1, y1 = qr_keepout_rect(
         x_mm, y_mm, size_mm=size_mm, margin_mm=margin_mm, centered=centered
     )
-    target_sides = _normalize_silk_sides(side)
-    layers = [f"{s}.Cu" for s in target_sides]
-    zone = pn.ZONE(board)
-    zone.SetIsRuleArea(True)
-    lset = pn.LSET()
-    for lname in layers:
-        lset.AddLayer(_resolve_layer_id(board, lname))
-    zone.SetLayerSet(lset)
-    zone.SetDoNotAllowTracks(True)
-    zone.SetDoNotAllowVias(True)
-    zone.SetDoNotAllowPads(False)
-    if hasattr(zone, "SetDoNotAllowZoneFills"):
-        zone.SetDoNotAllowZoneFills(no_copperpour)
-    elif hasattr(zone, "SetDoNotAllowCopperPour"):
-        zone.SetDoNotAllowCopperPour(no_copperpour)
-    outline = zone.Outline()
-    outline.NewOutline()
-    for px, py in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
-        outline.Append(pn.FromMM(px), pn.FromMM(py))
-    board.Add(zone)
-    return zone
+    layers = [f"{s}.Cu" for s in _normalize_silk_sides(side)]
+    return _add_rule_area_zone(
+        board,
+        ((x0, y0), (x1, y0), (x1, y1), (x0, y1)),
+        layers=layers,
+        no_tracks=True,
+        no_vias=True,
+        no_pads=False,
+        no_copperpour=no_copperpour,
+    )
 
 
 def _pad_solder_mask_expansion_mm(
@@ -2242,26 +2235,15 @@ class PcbBuilder:
         no_copperpour: bool = True,
     ) -> Any:
         """Add a board-level ``RULE_AREA`` keepout zone."""
-        pn = _require_pcbnew()
-        zone = pn.ZONE(self.board)
-        zone.SetIsRuleArea(True)
-        lset = pn.LSET()
-        for lname in layers:
-            lset.AddLayer(_resolve_layer_id(self.board, lname))
-        zone.SetLayerSet(lset)
-        zone.SetDoNotAllowTracks(no_tracks)
-        zone.SetDoNotAllowVias(no_vias)
-        zone.SetDoNotAllowPads(no_pads)
-        if hasattr(zone, "SetDoNotAllowZoneFills"):
-            zone.SetDoNotAllowZoneFills(no_copperpour)
-        elif hasattr(zone, "SetDoNotAllowCopperPour"):
-            zone.SetDoNotAllowCopperPour(no_copperpour)
-        outline = zone.Outline()
-        outline.NewOutline()
-        for x, y in polygon_mm:
-            outline.Append(pn.FromMM(x), pn.FromMM(y))
-        self.board.Add(zone)
-        return zone
+        return _add_rule_area_zone(
+            self.board,
+            polygon_mm,
+            layers=layers,
+            no_tracks=no_tracks,
+            no_vias=no_vias,
+            no_pads=no_pads,
+            no_copperpour=no_copperpour,
+        )
 
     def add_qr_keepout(
         self,

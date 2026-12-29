@@ -41,6 +41,10 @@ HARDWARE_SKILLS: tuple[str, ...] = (
     "eurorack-module",
     "kicad-visual-qa",
     "jlcpcb-release-pack",
+    "extract-pdf-schematic",
+    "describe-schematic-pdf",
+    "eurorack-brutalist-panel",
+    "kicad-silkscreen-markup",
 )
 SETUP_SKILL = "setup-hardware-skills"
 KICAD_HAPPY_SKILLS: tuple[str, ...] = (

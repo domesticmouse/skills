@@ -23,7 +23,8 @@ ruff check --target-version py39 \
   packs/hardware/skills/kicad-visual-qa/scripts \
   packs/hardware/skills/setup-hardware-skills/scripts/kicad_hw \
   packs/hardware/skills/setup-hardware-skills/scripts/probe_env.py \
-  packs/hardware/skills/setup-hardware-skills/templates/hooks
+  packs/hardware/skills/setup-hardware-skills/templates/hooks \
+  tests
 
 echo "==> Running ruff check & format --check on skill scripts and tests"
 ruff check \
