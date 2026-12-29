@@ -16,28 +16,39 @@ import shutil
 import subprocess
 import sys
 import zipfile
-from dataclasses import asdict, dataclass, field
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any
 
 _THIS_DIR = str(Path(__file__).resolve().parent)
 if _THIS_DIR not in sys.path:
     sys.path.insert(0, _THIS_DIR)
 
-import _hw_path  # noqa: E402, F401
-
-import cpl_rotations as cr  # noqa: E402
-from kicad_hw import fab_presets, mechanical_anchors, sexp, toolchain  # noqa: E402
+import _hw_path  # noqa: F401
+import cpl_rotations as cr
+from kicad_hw import fab_presets, mechanical_anchors, sexp, toolchain
 
 _EXTENDED_FEEDER_FEE_USD = 3.0
 
 _GERBER_LAYERS_2L = (
     "F.Cu,B.Cu,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts"
 )
-_GERBER_LAYERS_4L = (
-    "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts"
+_GERBER_LAYERS_4L = "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts"
+_GERBER_LAYERS_2L_BARE = "F.Cu,B.Cu,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts"
+_GERBER_LAYERS_4L_BARE = (
+    "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts"
 )
+
+
+def _gerber_layers_for(copper_layer_count: int, assembly_mode: str) -> str:
+    """Return the ``kicad-cli`` Gerber ``--layers`` list for the layer count and Assembly Mode."""
+    is_4l = copper_layer_count >= 4
+    if assembly_mode == "bare-pcb":
+        return _GERBER_LAYERS_4L_BARE if is_4l else _GERBER_LAYERS_2L_BARE
+    return _GERBER_LAYERS_4L if is_4l else _GERBER_LAYERS_2L
+
 
 _CANONICAL_FEEDER_CLASSES = {"basic", "preferred", "extended", "unknown"}
 
@@ -62,7 +73,7 @@ class PcbFootprint:
     manufacturer: str = ""
     lcsc: str = ""
     feeder_class: str = "unknown"
-    rotation_offset_prop: Optional[str] = None
+    rotation_offset_prop: str | None = None
     mount_type: str = "mechanical"  # smd | tht | mixed | mechanical
     pin_count: int = 0
     board_only: bool = False
@@ -84,13 +95,13 @@ class AssemblyPlan:
     """Result of classifying PCB footprints under an Assembly Mode."""
 
     assembly_mode: str  # economic | standard | bare-pcb
-    smd_side: Optional[str] = None
+    smd_side: str | None = None
     assembled: list[PcbFootprint] = field(default_factory=list)
     hand_solder: list[PcbFootprint] = field(default_factory=list)
     excluded: list[PcbFootprint] = field(default_factory=list)
     front_smd_refs: list[str] = field(default_factory=list)
     back_smd_refs: list[str] = field(default_factory=list)
-    error: Optional[str] = None
+    error: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -98,7 +109,7 @@ class AssemblyPlan:
 # ---------------------------------------------------------------------------
 
 
-def _normalize_feeder_class(raw: Optional[str]) -> str:
+def _normalize_feeder_class(raw: str | None) -> str:
     val = (raw or "").strip().lower()
     if val in _CANONICAL_FEEDER_CLASSES:
         return val
@@ -159,7 +170,12 @@ def inspect_pcb_footprints(pcb_text: str) -> PcbInspection:
             "dnp",
         )
         # KiCad 10 also supports (dnp yes) / (exclude_from_bom yes) direct child nodes
-        for flag_tag in ("dnp", "exclude_from_bom", "exclude_from_pos_files", "board_only"):
+        for flag_tag in (
+            "dnp",
+            "exclude_from_bom",
+            "exclude_from_pos_files",
+            "board_only",
+        ):
             flag_node = sexp.find_first(fp, flag_tag)
             if flag_node is not None:
                 fval = str(flag_node[1]).lower() if len(flag_node) >= 2 else "yes"
@@ -179,7 +195,11 @@ def inspect_pcb_footprints(pcb_text: str) -> PcbInspection:
         pin_nums: set[str] = set()
         for pad in sexp.find_all(fp, "pad"):
             pnum = str(pad[1]) if len(pad) >= 2 and not isinstance(pad[1], list) else ""
-            ptype = str(pad[2]).lower() if len(pad) >= 3 and not isinstance(pad[2], list) else ""
+            ptype = (
+                str(pad[2]).lower()
+                if len(pad) >= 3 and not isinstance(pad[2], list)
+                else ""
+            )
             if ptype == "smd":
                 has_smd = True
             elif ptype == "thru_hole":
@@ -225,8 +245,8 @@ def inspect_pcb_footprints(pcb_text: str) -> PcbInspection:
 def classify_assembly(
     footprints: Sequence[PcbFootprint],
     *,
-    assembly_mode: Optional[str] = None,
-    smd_side: Optional[str] = None,
+    assembly_mode: str | None = None,
+    smd_side: str | None = None,
 ) -> AssemblyPlan:
     """Classify footprints into JLCPCB-assembled, hand-solder, and excluded sets."""
     excluded: list[PcbFootprint] = []
@@ -336,7 +356,7 @@ def summarize_feeder_classes(assembled: Sequence[PcbFootprint]) -> dict[str, Any
 def evaluate_visual_qa_group(
     *,
     visual_qa_passed: bool,
-    visual_qa_file: Optional[Path | str],
+    visual_qa_file: Path | str | None,
 ) -> dict[str, Any]:
     """Evaluate Group 5 (Visual QA attestation)."""
     if visual_qa_passed:
@@ -384,8 +404,16 @@ def evaluate_visual_qa_group(
             }
 
         # Markdown/text checklist attestation: fail if any table row/item marks Fail
-        has_fail = bool(re.search(r"(?:\|\s*fail\s*\||\bstatus\s*:\s*fail\b)", text, re.IGNORECASE))
-        has_pass = bool(re.search(r"(?:\|\s*pass\s*\||\bstatus\s*:\s*pass\b|\bvisual_qa_passed\b)", text, re.IGNORECASE))
+        has_fail = bool(
+            re.search(r"(?:\|\s*fail\s*\||\bstatus\s*:\s*fail\b)", text, re.IGNORECASE)
+        )
+        has_pass = bool(
+            re.search(
+                r"(?:\|\s*pass\s*\||\bstatus\s*:\s*pass\b|\bvisual_qa_passed\b)",
+                text,
+                re.IGNORECASE,
+            )
+        )
         if has_fail or not has_pass:
             return {
                 "status": "fail",
@@ -416,19 +444,32 @@ def evaluate_visual_qa_group(
 # ---------------------------------------------------------------------------
 
 
-def _find_python310() -> Optional[str]:
+def _find_python310() -> str | None:
     """Return a Python 3.10+ executable path for invoking kicad-happy scripts."""
     if sys.version_info >= (3, 10):
         return sys.executable
-    for cand in ("python3", "python3.15", "python3.14", "python3.13", "python3.12", "python3.11", "python3.10"):
+    for cand in (
+        "python3",
+        "python3.15",
+        "python3.14",
+        "python3.13",
+        "python3.12",
+        "python3.11",
+        "python3.10",
+    ):
         exe = shutil.which(cand)
         if not exe:
             continue
         try:
             proc = subprocess.run(
-                [exe, "-c", "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)"],
+                [
+                    exe,
+                    "-c",
+                    "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)",
+                ],
                 capture_output=True,
                 timeout=5,
+                check=False,
             )
             if proc.returncode == 0:
                 return exe
@@ -467,11 +508,33 @@ def _write_hand_solder_bom(hand_solder: Sequence[PcbFootprint], out_path: Path) 
     buf = io.StringIO(newline="")
     w = csv.writer(buf)
     w.writerow(
-        ["Designator", "Comment", "Footprint", "MPN", "Manufacturer", "LCSC Part #", "Quantity", "Mount Type"]
+        [
+            "Designator",
+            "Comment",
+            "Footprint",
+            "MPN",
+            "Manufacturer",
+            "LCSC Part #",
+            "Quantity",
+            "Mount Type",
+        ]
     )
-    for (val, fp_name, mpn, mfg, lcsc, mtype), refs in sorted(grouped.items(), key=lambda kv: kv[1][0]):
+    for (val, fp_name, mpn, mfg, lcsc, mtype), refs in sorted(
+        grouped.items(), key=lambda kv: kv[1][0]
+    ):
         refs_sorted = sorted(refs)
-        w.writerow([",".join(refs_sorted), val, fp_name, mpn, mfg, lcsc, len(refs_sorted), mtype])
+        w.writerow(
+            [
+                ",".join(refs_sorted),
+                val,
+                fp_name,
+                mpn,
+                mfg,
+                lcsc,
+                len(refs_sorted),
+                mtype,
+            ]
+        )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", encoding="utf-8", newline="") as f:
         f.write(buf.getvalue())
@@ -492,15 +555,25 @@ def _filter_raw_bom_for_assembled(
         rows = list(reader)
 
     ref_col = next(
-        (c for c in fieldnames if c.strip().lower() in ("reference", "references", "refs", "designator")),
+        (
+            c
+            for c in fieldnames
+            if c.strip().lower() in ("reference", "references", "refs", "designator")
+        ),
         fieldnames[0] if fieldnames else "Reference",
     )
-    qty_col = next((c for c in fieldnames if c.strip().lower() in ("quantity", "qty")), None)
+    qty_col = next(
+        (c for c in fieldnames if c.strip().lower() in ("quantity", "qty")), None
+    )
 
     out_rows: list[dict[str, str]] = []
     seen_refs: set[str] = set()
     for row in rows:
-        raw_refs = [tok.strip() for tok in re.split(r"[\s,;]+", row.get(ref_col, "")) if tok.strip()]
+        raw_refs = [
+            tok.strip()
+            for tok in re.split(r"[\s,;]+", row.get(ref_col, ""))
+            if tok.strip()
+        ]
         kept = [r for r in raw_refs if r in assembled_refs]
         if not kept:
             continue
@@ -515,7 +588,15 @@ def _filter_raw_bom_for_assembled(
     missing_from_raw = sorted(assembled_refs - seen_refs)
     if missing_from_raw:
         if not fieldnames:
-            fieldnames = ["Reference", "Value", "Footprint", "MPN", "Manufacturer", "LCSC", "Quantity"]
+            fieldnames = [
+                "Reference",
+                "Value",
+                "Footprint",
+                "MPN",
+                "Manufacturer",
+                "LCSC",
+                "Quantity",
+            ]
             ref_col = "Reference"
             qty_col = "Quantity"
         for r in missing_from_raw:
@@ -578,17 +659,19 @@ def _evaluate_group1_drc(
     data: Mapping[str, Any],
     pcb_path: Path,
     *,
-    drc_json_path: Optional[Path] = None,
-    extra_catalog: Optional[Path | str] = None,
+    drc_json_path: Path | None = None,
+    extra_catalog: Path | str | None = None,
 ) -> tuple[list[str], list[str], list[dict[str, Any]], dict[str, Any]]:
     """Classify KiCad DRC JSON output for Group 1, downgrading verified Mechanical Anchor overlaps."""
     errors: list[str] = []
     warnings: list[str] = []
 
-    drc_errors, drc_warnings, drc_advisories = mechanical_anchors.classify_drc_violations(
-        data.get("violations", []),
-        pcb_path,
-        extra_catalog=extra_catalog,
+    drc_errors, drc_warnings, drc_advisories = (
+        mechanical_anchors.classify_drc_violations(
+            data.get("violations", []),
+            pcb_path,
+            extra_catalog=extra_catalog,
+        )
     )
     drc_err = len(drc_errors)
     drc_warn = len(drc_warnings)
@@ -619,22 +702,26 @@ def _evaluate_group1_drc(
     if unconn > 0:
         errors.append(f"DRC reported {unconn} unconnected item(s) (see _raw/drc.json)")
     if parity_err > 0:
-        errors.append(f"DRC Schematic Parity reported {parity_err} error(s) (see _raw/drc.json)")
+        errors.append(
+            f"DRC Schematic Parity reported {parity_err} error(s) (see _raw/drc.json)"
+        )
     if drc_warn > 0:
         warnings.append(f"DRC reported {drc_warn} warning(s) (see _raw/drc.json)")
     if parity_warn > 0:
-        warnings.append(f"DRC Schematic Parity reported {parity_warn} warning(s) (see _raw/drc.json)")
+        warnings.append(
+            f"DRC Schematic Parity reported {parity_warn} warning(s) (see _raw/drc.json)"
+        )
 
     return errors, warnings, drc_advisories, drc_details
 
 
 def _run_group1_erc_drc(
     pcb_path: Path,
-    sch_path: Optional[Path],
+    sch_path: Path | None,
     raw_dir: Path,
     *,
     strict: bool,
-    extra_catalog: Optional[Path | str] = None,
+    extra_catalog: Path | str | None = None,
 ) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -669,13 +756,21 @@ def _run_group1_erc_drc(
                         erc_err += 1
                     elif sev == "warning":
                         erc_warn += 1
-            details["erc"] = {"errors": erc_err, "warnings": erc_warn, "file": str(erc_json)}
+            details["erc"] = {
+                "errors": erc_err,
+                "warnings": erc_warn,
+                "file": str(erc_json),
+            }
             if erc_err > 0:
                 errors.append(f"ERC reported {erc_err} error(s) (see _raw/erc.json)")
             if erc_warn > 0:
-                warnings.append(f"ERC reported {erc_warn} warning(s) (see _raw/erc.json)")
+                warnings.append(
+                    f"ERC reported {erc_warn} warning(s) (see _raw/erc.json)"
+                )
         else:
-            errors.append(f"kicad-cli sch erc failed (exit {erc_res.returncode}): {erc_res.stderr}")
+            errors.append(
+                f"kicad-cli sch erc failed (exit {erc_res.returncode}): {erc_res.stderr}"
+            )
     else:
         details["erc"] = {"status": "skipped", "reason": "No schematic provided"}
 
@@ -710,7 +805,9 @@ def _run_group1_erc_drc(
         advisories.extend(drc_advs)
         details["drc"] = drc_details
     else:
-        errors.append(f"kicad-cli pcb drc failed (exit {drc_res.returncode}): {drc_res.stderr}")
+        errors.append(
+            f"kicad-cli pcb drc failed (exit {drc_res.returncode}): {drc_res.stderr}"
+        )
 
     return {
         "status": "pass" if not errors else "fail",
@@ -726,7 +823,7 @@ def _run_group2_dfm_lint(
     fab_preset: str,
     raw_dir: Path,
     *,
-    extra_catalog: Optional[Path | str] = None,
+    extra_catalog: Path | str | None = None,
 ) -> dict[str, Any]:
     dfm_script = toolchain.find_skill_script("kicad-pcb-layout", "pcb_dfm_lint.py")
     if dfm_script is None:
@@ -755,15 +852,21 @@ def _run_group2_dfm_lint(
     except json.JSONDecodeError:
         return {
             "status": "fail",
-            "errors": [f"pcb_dfm_lint.py returned non-JSON (exit {proc.returncode}): {proc.stderr.strip()}"],
+            "errors": [
+                f"pcb_dfm_lint.py returned non-JSON (exit {proc.returncode}): {proc.stderr.strip()}"
+            ],
             "warnings": [],
             "advisories": [],
             "details": {},
         }
 
     errs = [f"{e.get('rule_id')}: {e.get('message')}" for e in data.get("errors", [])]
-    warns = [f"{w.get('rule_id')}: {w.get('message')}" for w in data.get("warnings", [])]
-    advs = [f"{a.get('rule_id')}: {a.get('message')}" for a in data.get("advisories", [])]
+    warns = [
+        f"{w.get('rule_id')}: {w.get('message')}" for w in data.get("warnings", [])
+    ]
+    advs = [
+        f"{a.get('rule_id')}: {a.get('message')}" for a in data.get("advisories", [])
+    ]
     passed = proc.returncode == 0 and bool(data.get("passed"))
     return {
         "status": "pass" if passed else "fail",
@@ -782,7 +885,7 @@ def _run_group2_dfm_lint(
 
 def _run_group3_kicad_happy(
     pcb_path: Path,
-    sch_path: Optional[Path],
+    sch_path: Path | None,
     gerbers_dir: Path,
     raw_dir: Path,
 ) -> dict[str, Any]:
@@ -790,16 +893,26 @@ def _run_group3_kicad_happy(
     if py310 is None:
         return {
             "status": "fail",
-            "errors": ["Python 3.10+ interpreter required to run kicad-happy scripts was not found."],
+            "errors": [
+                "Python 3.10+ interpreter required to run kicad-happy scripts was not found."
+            ],
             "warnings": [],
             "details": {},
         }
 
     repo_root = toolchain.find_repo_root(Path(__file__).resolve())
-    sch_script = toolchain.find_kicad_happy_script("kicad", "analyze_schematic.py", repo_root=repo_root)
-    pcb_script = toolchain.find_kicad_happy_script("kicad", "analyze_pcb.py", repo_root=repo_root)
-    gerb_script = toolchain.find_kicad_happy_script("kicad", "analyze_gerbers.py", repo_root=repo_root)
-    gate_script = toolchain.find_kicad_happy_script("kicad", "fab_release_gate.py", repo_root=repo_root)
+    sch_script = toolchain.find_kicad_happy_script(
+        "kicad", "analyze_schematic.py", repo_root=repo_root
+    )
+    pcb_script = toolchain.find_kicad_happy_script(
+        "kicad", "analyze_pcb.py", repo_root=repo_root
+    )
+    gerb_script = toolchain.find_kicad_happy_script(
+        "kicad", "analyze_gerbers.py", repo_root=repo_root
+    )
+    gate_script = toolchain.find_kicad_happy_script(
+        "kicad", "fab_release_gate.py", repo_root=repo_root
+    )
 
     missing = [
         name
@@ -814,7 +927,9 @@ def _run_group3_kicad_happy(
     if missing:
         return {
             "status": "fail",
-            "errors": [f"Missing installed kicad-happy script(s): {', '.join(missing)}"],
+            "errors": [
+                f"Missing installed kicad-happy script(s): {', '.join(missing)}"
+            ],
             "warnings": [],
             "details": {},
         }
@@ -831,9 +946,13 @@ def _run_group3_kicad_happy(
     has_sch = sch_path is not None and sch_path.is_file()
     if has_sch:
         assert sch_script is not None and sch_path is not None
-        p_sch = _run_py_script(py310, sch_script, [str(sch_path), "--output", str(sch_json)])
+        p_sch = _run_py_script(
+            py310, sch_script, [str(sch_path), "--output", str(sch_json)]
+        )
         if p_sch.returncode != 0 or not sch_json.is_file():
-            errors.append(f"analyze_schematic.py failed (exit {p_sch.returncode}): {p_sch.stderr.strip()}")
+            errors.append(
+                f"analyze_schematic.py failed (exit {p_sch.returncode}): {p_sch.stderr.strip()}"
+            )
         else:
             details["schematic_json"] = str(sch_json)
 
@@ -843,14 +962,20 @@ def _run_group3_kicad_happy(
         pcb_args.extend(["--schematic", str(sch_json)])
     p_pcb = _run_py_script(py310, pcb_script, pcb_args)
     if p_pcb.returncode != 0 or not pcb_json.is_file():
-        errors.append(f"analyze_pcb.py failed (exit {p_pcb.returncode}): {p_pcb.stderr.strip()}")
+        errors.append(
+            f"analyze_pcb.py failed (exit {p_pcb.returncode}): {p_pcb.stderr.strip()}"
+        )
     else:
         details["pcb_json"] = str(pcb_json)
 
     assert gerb_script is not None
-    p_gerb = _run_py_script(py310, gerb_script, [str(gerbers_dir), "--output", str(gerb_json)])
+    p_gerb = _run_py_script(
+        py310, gerb_script, [str(gerbers_dir), "--output", str(gerb_json)]
+    )
     if p_gerb.returncode != 0 or not gerb_json.is_file():
-        errors.append(f"analyze_gerbers.py failed (exit {p_gerb.returncode}): {p_gerb.stderr.strip()}")
+        errors.append(
+            f"analyze_gerbers.py failed (exit {p_gerb.returncode}): {p_gerb.stderr.strip()}"
+        )
     else:
         details["gerbers_json"] = str(gerb_json)
 
@@ -882,13 +1007,21 @@ def _run_group3_kicad_happy(
             if overall != "PASS" or p_gate.returncode != 0:
                 for chk in gate_data.get("checks", []):
                     if chk.get("status") == "fail":
-                        errors.append(f"kicad-happy [{chk.get('check_id')}]: {chk.get('message')}")
+                        errors.append(
+                            f"kicad-happy [{chk.get('check_id')}]: {chk.get('message')}"
+                        )
                     elif chk.get("status") == "warn":
-                        warnings.append(f"kicad-happy [{chk.get('check_id')}]: {chk.get('message')}")
+                        warnings.append(
+                            f"kicad-happy [{chk.get('check_id')}]: {chk.get('message')}"
+                        )
                 if not errors:
-                    errors.append(f"fab_release_gate.py returned {overall} (exit {p_gate.returncode})")
+                    errors.append(
+                        f"fab_release_gate.py returned {overall} (exit {p_gate.returncode})"
+                    )
         else:
-            errors.append(f"fab_release_gate.py failed (exit {p_gate.returncode}): {p_gate.stderr.strip()}")
+            errors.append(
+                f"fab_release_gate.py failed (exit {p_gate.returncode}): {p_gate.stderr.strip()}"
+            )
 
     return {
         "status": "pass" if not errors else "fail",
@@ -906,9 +1039,13 @@ def _check_lcsc_stock(
     """Opt-in live Assembly Stock & Feeder Class refresh via kicad-happy search_lcsc.py."""
     py310 = _find_python310()
     repo_root = toolchain.find_repo_root(Path(__file__).resolve())
-    search_script = toolchain.find_kicad_happy_script("lcsc", "search_lcsc.py", repo_root=repo_root)
+    search_script = toolchain.find_kicad_happy_script(
+        "lcsc", "search_lcsc.py", repo_root=repo_root
+    )
     if py310 is None or search_script is None:
-        return [], ["Cannot run --check-stock: Python 3.10+ or lcsc/scripts/search_lcsc.py unavailable."]
+        return [], [
+            "Cannot run --check-stock: Python 3.10+ or lcsc/scripts/search_lcsc.py unavailable."
+        ]
 
     per_lcsc: dict[str, list[PcbFootprint]] = {}
     for fp in assembled:
@@ -920,21 +1057,31 @@ def _check_lcsc_stock(
     errors: list[str] = []
     for code, fps in sorted(per_lcsc.items()):
         required = len(fps) * max(1, qty)
-        proc = _run_py_script(py310, search_script, [code, "--json", "-n", "1"], timeout=30.0)
+        proc = _run_py_script(
+            py310, search_script, [code, "--json", "-n", "1"], timeout=30.0
+        )
         if proc.returncode != 0:
-            errors.append(f"Stock lookup failed for {code} (exit {proc.returncode}): {proc.stderr.strip()}")
-            rows.append({"lcsc": code, "required": required, "stock": None, "status": "error"})
+            errors.append(
+                f"Stock lookup failed for {code} (exit {proc.returncode}): {proc.stderr.strip()}"
+            )
+            rows.append(
+                {"lcsc": code, "required": required, "stock": None, "status": "error"}
+            )
             continue
         try:
             payload = json.loads(proc.stdout)
-            results = payload if isinstance(payload, list) else payload.get("results", [])
+            results = (
+                payload if isinstance(payload, list) else payload.get("results", [])
+            )
             hit = results[0] if results else None
         except (json.JSONDecodeError, IndexError, TypeError):
             hit = None
 
         if not hit:
             errors.append(f"No LCSC/JLCPCB catalog result found for {code}.")
-            rows.append({"lcsc": code, "required": required, "stock": 0, "status": "not_found"})
+            rows.append(
+                {"lcsc": code, "required": required, "stock": 0, "status": "not_found"}
+            )
             continue
 
         stock = hit.get("stock")
@@ -966,8 +1113,14 @@ def _check_lcsc_stock(
 # ---------------------------------------------------------------------------
 
 
-def _render_markdown_report(report: dict[str, Any], rotation_audit: Optional[cr.RotationAuditResult]) -> str:
-    verdict = "PASS (`fab_ready: true`)" if report["fab_ready"] else "FAIL (`fab_ready: false`)"
+def _render_markdown_report(
+    report: dict[str, Any], rotation_audit: cr.RotationAuditResult | None
+) -> str:
+    verdict = (
+        "PASS (`fab_ready: true`)"
+        if report["fab_ready"]
+        else "FAIL (`fab_ready: false`)"
+    )
     lines = [
         f"# JLCPCB Fab Gate Report — `{report['board']}`",
         "",
@@ -995,7 +1148,11 @@ def _render_markdown_report(report: dict[str, Any], rotation_audit: Optional[cr.
     for key, label in group_labels:
         g = report["groups"][key]
         status = g.get("status", "fail").upper()
-        n_err = len(g.get("errors", [])) if "errors" in g else (0 if status in ("PASS", "SKIPPED") else 1)
+        n_err = (
+            len(g.get("errors", []))
+            if "errors" in g
+            else (0 if status in ("PASS", "SKIPPED") else 1)
+        )
         n_warn = len(g.get("warnings", []))
         lines.append(f"| {label} | **{status}** | {n_err} | {n_warn} |")
 
@@ -1015,7 +1172,9 @@ def _render_markdown_report(report: dict[str, Any], rotation_audit: Optional[cr.
         lines.append("")
         for adv in g1_advs:
             if isinstance(adv, dict):
-                lines.append(f"- **[DRC `courtyards_overlap`]** {adv.get('description', '')}")
+                lines.append(
+                    f"- **[DRC `courtyards_overlap`]** {adv.get('description', '')}"
+                )
             else:
                 lines.append(f"- **[DRC]** {adv}")
         for adv in g2_advs:
@@ -1032,10 +1191,14 @@ def _render_markdown_report(report: dict[str, Any], rotation_audit: Optional[cr.
                 "## Feeder Class & Estimated Setup Fee",
                 "",
                 f"- **Unique Assembled Parts:** {fc['unique_parts']}",
-                f"- **basic:** {counts['basic']} | **preferred:** {counts['preferred']} | "
-                f"**extended:** {counts['extended']} | **unknown:** {counts['unknown']}",
-                f"- **Estimated Extended Setup Fee:** `${fc['estimated_setup_fee_usd']:.2f}` "
-                f"(`$3 x {counts['extended']}` extended reels)",
+                (
+                    f"- **basic:** {counts['basic']} | **preferred:** {counts['preferred']} | "
+                    f"**extended:** {counts['extended']} | **unknown:** {counts['unknown']}"
+                ),
+                (
+                    f"- **Estimated Extended Setup Fee:** `${fc['estimated_setup_fee_usd']:.2f}` "
+                    f"(`$3 x {counts['extended']}` extended reels)"
+                ),
                 "",
             ]
         )
@@ -1061,7 +1224,9 @@ def _render_markdown_report(report: dict[str, Any], rotation_audit: Optional[cr.
         for fname in report["emitted_files"]:
             lines.append(f"- `{fname}`")
     else:
-        lines.append("- *(Top-level upload files withheld because Fab Gate failed; see `_raw/` for diagnostic outputs.)*")
+        lines.append(
+            "- *(Top-level upload files withheld because Fab Gate failed; see `_raw/` for diagnostic outputs.)*"
+        )
     lines.append("")
     return "\n".join(lines)
 
@@ -1074,20 +1239,20 @@ def _render_markdown_report(report: dict[str, Any], rotation_audit: Optional[cr.
 def run_release_pack(
     pcb_path: Path | str,
     *,
-    sch_path: Optional[Path | str] = None,
-    assembly_mode: Optional[str] = None,
-    smd_side: Optional[str] = None,
-    fab_preset: Optional[str] = None,
-    rev: Optional[str] = None,
-    out_dir: Optional[Path | str] = None,
-    overrides_path: Optional[Path | str] = None,
+    sch_path: Path | str | None = None,
+    assembly_mode: str | None = None,
+    smd_side: str | None = None,
+    fab_preset: str | None = None,
+    rev: str | None = None,
+    out_dir: Path | str | None = None,
+    overrides_path: Path | str | None = None,
     check_stock: bool = False,
     qty: int = 5,
     visual_qa_passed: bool = False,
-    visual_qa_file: Optional[Path | str] = None,
+    visual_qa_file: Path | str | None = None,
     strict: bool = False,
     allow_draft: bool = False,
-    extra_catalog: Optional[Path | str] = None,
+    extra_catalog: Path | str | None = None,
 ) -> tuple[dict[str, Any], int]:
     """Run full export + 5-group fail-closed Fab Gate and package outputs."""
     pcb = Path(pcb_path).resolve()
@@ -1095,7 +1260,9 @@ def run_release_pack(
         raise FileNotFoundError(f"PCB file not found: {pcb}")
 
     board_stem = pcb.stem
-    sch: Optional[Path] = Path(sch_path).resolve() if sch_path else pcb.with_suffix(".kicad_sch")
+    sch: Path | None = (
+        Path(sch_path).resolve() if sch_path else pcb.with_suffix(".kicad_sch")
+    )
     if sch is not None and not sch.is_file():
         sch = None
 
@@ -1104,7 +1271,11 @@ def run_release_pack(
     resolved_preset = fab_presets.resolve_preset_id(
         fab_preset
         if fab_preset
-        else ("jlcpcb-4layer-std" if inspection.copper_layer_count >= 4 else "jlcpcb-2layer-std")
+        else (
+            "jlcpcb-4layer-std"
+            if inspection.copper_layer_count >= 4
+            else "jlcpcb-2layer-std"
+        )
     )
 
     plan = classify_assembly(
@@ -1133,14 +1304,18 @@ def run_release_pack(
             old.unlink()
 
     # Load CPL overrides if present
-    ov_file = Path(overrides_path).resolve() if overrides_path else (pcb.parent / "cpl-rotations.json")
+    ov_file = (
+        Path(overrides_path).resolve()
+        if overrides_path
+        else (pcb.parent / "cpl-rotations.json")
+    )
     overrides = cr.load_overrides_file(ov_file) if ov_file.is_file() else {}
 
     # ------------------------------------------------------------------
     # Step A: Export Gerbers & Excellon drills via kicad-cli
     # ------------------------------------------------------------------
     export_errors: list[str] = []
-    layers_arg = _GERBER_LAYERS_4L if inspection.copper_layer_count >= 4 else _GERBER_LAYERS_2L
+    layers_arg = _gerber_layers_for(inspection.copper_layer_count, plan.assembly_mode)
     g_res = toolchain.run_kicad_cli(
         [
             "pcb",
@@ -1158,7 +1333,9 @@ def run_release_pack(
         check=False,
     )
     if g_res.returncode != 0:
-        export_errors.append(f"Gerber export failed (exit {g_res.returncode}): {g_res.stderr}")
+        export_errors.append(
+            f"Gerber export failed (exit {g_res.returncode}): {g_res.stderr}"
+        )
 
     d_res = toolchain.run_kicad_cli(
         [
@@ -1172,6 +1349,8 @@ def run_release_pack(
             "--excellon-units",
             "mm",
             "--excellon-separate-th",
+            "--excellon-oval-format",
+            "route",
             "--generate-map",
             "--map-format",
             "gerberx2",
@@ -1182,7 +1361,9 @@ def run_release_pack(
         check=False,
     )
     if d_res.returncode != 0:
-        export_errors.append(f"Drill export failed (exit {d_res.returncode}): {d_res.stderr}")
+        export_errors.append(
+            f"Drill export failed (exit {d_res.returncode}): {d_res.stderr}"
+        )
 
     staged_gerber_zip = staged_dir / f"{board_stem}-gerbers.zip"
     gerber_files = _zip_directory(gerbers_dir, staged_gerber_zip)
@@ -1193,7 +1374,7 @@ def run_release_pack(
     staged_bom = staged_dir / f"{board_stem}-jlc-bom.csv"
     staged_cpl = staged_dir / f"{board_stem}-jlc-cpl.csv"
     staged_hand_solder = staged_dir / "hand-solder-bom.csv"
-    rotation_audit: Optional[cr.RotationAuditResult] = None
+    rotation_audit: cr.RotationAuditResult | None = None
 
     g4_errors: list[str] = list(export_errors)
     g4_warnings: list[str] = []
@@ -1238,10 +1419,15 @@ def run_release_pack(
                     check=False,
                 )
                 if b_res.returncode != 0 or not raw_bom.is_file():
-                    g4_errors.append(f"Raw BOM export failed (exit {b_res.returncode}): {b_res.stderr}")
+                    g4_errors.append(
+                        f"Raw BOM export failed (exit {b_res.returncode}): {b_res.stderr}"
+                    )
             else:
                 # Synthesize empty header so _filter_raw_bom_for_assembled builds from PCB metadata
-                raw_bom.write_text("Reference,Value,Footprint,MPN,Manufacturer,LCSC,Quantity\n", encoding="utf-8")
+                raw_bom.write_text(
+                    "Reference,Value,Footprint,MPN,Manufacturer,LCSC,Quantity\n",
+                    encoding="utf-8",
+                )
 
             # Raw POS export
             p_res = toolchain.run_kicad_cli(
@@ -1264,7 +1450,9 @@ def run_release_pack(
                 check=False,
             )
             if p_res.returncode != 0 or not raw_pos.is_file():
-                g4_errors.append(f"Raw POS export failed (exit {p_res.returncode}): {p_res.stderr}")
+                g4_errors.append(
+                    f"Raw POS export failed (exit {p_res.returncode}): {p_res.stderr}"
+                )
 
             if plan.hand_solder:
                 _write_hand_solder_bom(plan.hand_solder, staged_hand_solder)
@@ -1276,11 +1464,15 @@ def run_release_pack(
                 "bom", "translate_bom_pnp.py", repo_root=repo_root
             )
             if py310 is None or translate_script is None:
-                g4_errors.append("Cannot translate BOM/CPL: Python 3.10+ or translate_bom_pnp.py unavailable.")
+                g4_errors.append(
+                    "Cannot translate BOM/CPL: Python 3.10+ or translate_bom_pnp.py unavailable."
+                )
             elif raw_bom.is_file() and raw_pos.is_file():
                 _filter_raw_bom_for_assembled(raw_bom, plan.assembled, filtered_bom)
                 t_bom = _run_py_script(
-                    py310, translate_script, ["bom", str(filtered_bom), "-o", str(staged_bom)]
+                    py310,
+                    translate_script,
+                    ["bom", str(filtered_bom), "-o", str(staged_bom)],
                 )
                 if t_bom.returncode != 0 or not staged_bom.is_file():
                     g4_errors.append(
@@ -1291,7 +1483,16 @@ def run_release_pack(
                     t_pnp = _run_py_script(
                         py310,
                         translate_script,
-                        ["pnp", str(raw_pos), "--units", "mm", "--bom", str(staged_bom), "-o", str(translated_cpl)],
+                        [
+                            "pnp",
+                            str(raw_pos),
+                            "--units",
+                            "mm",
+                            "--bom",
+                            str(staged_bom),
+                            "-o",
+                            str(translated_cpl),
+                        ],
                     )
                     if t_pnp.returncode != 0 or not translated_cpl.is_file():
                         g4_errors.append(
@@ -1409,7 +1610,9 @@ def run_release_pack(
     # ------------------------------------------------------------------
     # Step D: Fail-closed top-level file emission (or DRAFT- preview)
     # ------------------------------------------------------------------
-    candidate_uploads: list[tuple[Path, str]] = [(staged_gerber_zip, f"{board_stem}-gerbers.zip")]
+    candidate_uploads: list[tuple[Path, str]] = [
+        (staged_gerber_zip, f"{board_stem}-gerbers.zip")
+    ]
     if plan.assembly_mode != "bare-pcb":
         if staged_bom.is_file():
             candidate_uploads.append((staged_bom, f"{board_stem}-jlc-bom.csv"))
@@ -1459,7 +1662,9 @@ def run_release_pack(
     report_json_path = target_dir / "fab-gate-report.json"
     report_md_path = target_dir / "fab-gate-report.md"
     report_json_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    report_md_path.write_text(_render_markdown_report(report, rotation_audit), encoding="utf-8")
+    report_md_path.write_text(
+        _render_markdown_report(report, rotation_audit), encoding="utf-8"
+    )
 
     return report, (0 if fab_ready else 1)
 
@@ -1469,12 +1674,14 @@ def run_release_pack(
 # ---------------------------------------------------------------------------
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Export JLCPCB Gerbers/drills/BOM/CPL and run the 5-group fail-closed Fab Gate."
     )
     parser.add_argument("board", help="Path to .kicad_pcb file")
-    parser.add_argument("--sch", help="Path to .kicad_sch file (auto-detected beside board if omitted)")
+    parser.add_argument(
+        "--sch", help="Path to .kicad_sch file (auto-detected beside board if omitted)"
+    )
     parser.add_argument(
         "--assembly",
         choices=("economic", "standard", "bare-pcb"),
@@ -1487,16 +1694,29 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         default=None,
         help="SMD side for economic mode when both sides have SMD parts",
     )
-    parser.add_argument("--fab-preset", default=None, help="Canonical Fab Preset ID or short alias")
-    parser.add_argument("--rev", default=None, help="Board revision tag (writes to fab/<board>-rev<X>/)")
-    parser.add_argument("--out-dir", default=None, help="Explicit output directory override")
-    parser.add_argument("--overrides", default=None, help="Path to cpl-rotations.json override file")
+    parser.add_argument(
+        "--fab-preset", default=None, help="Canonical Fab Preset ID or short alias"
+    )
+    parser.add_argument(
+        "--rev", default=None, help="Board revision tag (writes to fab/<board>-rev<X>/)"
+    )
+    parser.add_argument(
+        "--out-dir", default=None, help="Explicit output directory override"
+    )
+    parser.add_argument(
+        "--overrides", default=None, help="Path to cpl-rotations.json override file"
+    )
     parser.add_argument(
         "--check-stock",
         action="store_true",
         help="Opt-in live LCSC/JLCPCB Assembly Stock and Feeder Class check via kicad-happy",
     )
-    parser.add_argument("--qty", type=int, default=5, help="Board quantity for --check-stock (default: 5)")
+    parser.add_argument(
+        "--qty",
+        type=int,
+        default=5,
+        help="Board quantity for --check-stock (default: 5)",
+    )
     parser.add_argument(
         "--visual-qa-passed",
         action="store_true",
@@ -1522,7 +1742,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         default=None,
         help="Optional JSON catalog of additional Mechanical Anchor definitions",
     )
-    parser.add_argument("--json", action="store_true", help="Print JSON summary report to stdout")
+    parser.add_argument(
+        "--json", action="store_true", help="Print JSON summary report to stdout"
+    )
     args = parser.parse_args(argv)
 
     report, rc = run_release_pack(
@@ -1546,7 +1768,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.json:
         print(json.dumps(report, indent=2))
     else:
-        status = "PASS (fab_ready=true)" if report["fab_ready"] else "FAIL (fab_ready=false)"
+        status = (
+            "PASS (fab_ready=true)" if report["fab_ready"] else "FAIL (fab_ready=false)"
+        )
         print(f"Fab Gate: {status}")
         print(f"Report:   {Path(report['out_dir']) / 'fab-gate-report.md'}")
         if report["blocking_reasons"]:

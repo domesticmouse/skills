@@ -22,7 +22,7 @@ Run these two checks on first load — **even when the user is only asking to tr
 1. **Place panel controls by Mechanical Anchor:** Never place jacks, potentiometers, LEDs, or toggle switches by footprint pin-1 origin. Use `eurorack_mech.place_anchored()` backed by `references/eurorack_parts.json` (plus optional project-local `--catalog <project_parts.json>` layering).
 2. **Respect the 3U Doepfer envelope:** Panel height `128.5 mm`, top/bottom rail keepout `≥9.0 mm`, control PCB height `≤110.0 mm`, control PCB width `≤ panel_width_mm - 0.6 mm`, M3 oval mounting slots `3.2 mm × 5.5 mm`. See `references/eurorack-standards.md`.
 3. **Enforce Doepfer power & silkscreen polarity:** Pins 1–2 `-12V` (RED stripe), pins 3–8 `GND`, pins 9–10 `+12V`, with `-12V` / `RED` silkscreen adjacent to the power header.
-4. **Enforce material rules on panels:** FR4 panels use `1.6 mm` thickness; aluminum panels use `2.0 mm` thickness, single-sided `F.Cu`/`F.SilkS`, strictly NPTH holes/slots (`FP_BOARD_ONLY`), zero `B.Cu`, and zero PTH.
+4. **Enforce material rules on panels:** FR4 panels (`--material fr4`, default) use `1.6 mm` thickness and emit grounded `PTH GND` rings on jacks/pots/switches (tented `F.Mask`, exposed `B.Mask` annular ring; LEDs remain NPTH), solid `F.Cu`/`B.Cu` `GND` shield pours (`0.6 mm` edge pullback, ready for ENIG gold `F.Mask` accents), and a collision-free rear `5 × 5 mm` `B.SilkS` JLCPCB QR placeholder (pass `--no-gnd-pour` and/or `--no-qr` for plain NPTH FR4 panels). Aluminum panels (`--material aluminum`) use `2.0 mm` thickness, single-sided `F.Cu`/`F.SilkS`, strictly NPTH holes/slots (`FP_BOARD_ONLY`), zero `B.Cu`, zero `B.SilkS`, zero `thru_hole` pads, and no QR placeholder.
 5. **Pure-analog `<20 kHz` EMC guardrail:** Seed `.kicad-happy.json` from `references/eurorack-analog-2l.kicad-happy.json` (`IO-001`, `GP-001`, `RP-001` only) strictly for pure-analog `<20 kHz` 2-layer modules — never suppress DFM/safety/analog rules or digital/clocked/switching boards.
 6. **Hard invariants vs. advisory ergonomics:** Blocking errors (red in SVG preview) apply strictly to physical hardware invariants — 3U envelope, M3 mounting slots, `≥9.0 mm` rail keepouts, power pinout/silkscreen, `≤0.05 mm` **Mechanical Anchor** alignment, FR4/aluminum rules, and physical cutout/nut collisions or edge/rail/slot encroachment (`EU-001`..`EU-008`). Knob/patch-plug clearance rings, left/right panel-edge knob overhang, and `<9.5 mm` jack pitch are non-blocking advisory ergonomic notes (amber in SVG preview / `EU-W04`).
 
@@ -46,10 +46,15 @@ Run these two checks on first load — **even when the user is only asking to tr
    Inspect `panel-preview.svg` — hard physical cutout/nut collisions and rail/slot/edge encroachments render in red; advisory knob-ring overlaps and knob edge overhangs render in amber. Present 2–3 candidate SVG previews at **Design Checkpoint 3a** when exact coordinates were not supplied, then lock the chosen `panel.json` (recording sign-off in `docs/design-checkpoints.md`) once hard-collision-free.
 4. **Place controls on the control PCB** in `scripts/layout_pcb.py` using `kicad-pcb-layout` (`PcbBuilder`) wrapped by `eurorack_mech.place_anchored()`:
    - Convert panel coordinates via `panel_spec.panel_to_pcb(ctrl.x, ctrl.y)` and call `eurorack_mech.place_anchored(builder, ctrl.ref, ctrl.part_id, pcb_x, pcb_y, rot=ctrl.rot)`.
-5. **Generate `<name>-panel.kicad_pcb`:**
+5. **Generate `<name>-panel.kicad_pcb` (and optional `panel_svg_spec.md` for custom artwork):**
    ```bash
    python3 ./scripts/gen_panel.py \
      --panel-spec panel.json --out <name>-panel.kicad_pcb --svg-out panel-preview.svg
+   ```
+   For custom Matte Black + ENIG front-panel artwork (`eurorack-brutalist-panel`), add `--blank-front` (suppresses all `F.SilkS` items while preserving `B.SilkS`) and `--spec-md panel_svg_spec.md` (works in both `--panel-spec` and PCB-first modes, with zero KiCad dependency when `--out` is omitted):
+   ```bash
+   python3 ./scripts/gen_panel.py \
+     --panel-spec panel.json --blank-front --spec-md panel_svg_spec.md --out <name>-panel.kicad_pcb
    ```
 
 ## Workflow 2: PCB-First Front Panel
@@ -80,12 +85,13 @@ panel = eurorack_mech.load_panel_spec("panel.json")      # PanelSpec(controls=[C
 pcb_x, pcb_y = panel.panel_to_pcb(ctrl.x, ctrl.y)        # panel-space -> PCB-space
 eurorack_mech.place_anchored(builder, ctrl.ref, ctrl.part_id, pcb_x, pcb_y, rot=ctrl.rot)
 ```
-- `gen_panel.py --panel-spec panel.json [--out panel.kicad_pcb] [--svg-out preview.svg] [--no-control-labels]` — emits `1.5 mm / 0.20 mm` `F.SilkS` control labels by default (matching `--svg-out`); pass `--no-control-labels` to suppress auto-emitted control labels.
-- `eurorack_lint.py <board.kicad_pcb> --hp <N> [--panel <panel.kicad_pcb>] [--material fr4|aluminum] [--strict]`
+- `gen_panel.py --panel-spec panel.json [--out panel.kicad_pcb] [--svg-out preview.svg] [--spec-md panel_svg_spec.md] [--blank-front] [--no-gnd-pour] [--no-qr] [--no-control-labels]` — emits `1.5 mm / 0.20 mm` `F.SilkS` control labels by default (matching `--svg-out`), plus FR4 `PTH GND` rings, `F.Cu`/`B.Cu` `GND` shield pours (`0.6 mm` pullback), and a rear `5 × 5 mm` `B.SilkS` QR placeholder. Pass `--blank-front` to suppress all `F.SilkS` items (preserving `B.SilkS`), `--spec-md` to emit the JSON geometry spec for `eurorack-brutalist-panel`, `--no-gnd-pour` / `--no-qr` for plain NPTH FR4 panels, or `--material aluminum` for strictly single-sided NPTH-only aluminum panels.
+- `eurorack_lint.py <board.kicad_pcb> --hp <N> [--panel <panel.kicad_pcb>] [--material fr4|aluminum] [--strict]` — `EU-006` verifies both NPTH and FR4 `PTH GND` circular cutouts against control PCB **Mechanical Anchors**, while `EU-007` rejects any `thru_hole` pad on aluminum panels.
 
 ## Downstream Handoffs
 
 - **Control PCB Layout:** Use `kicad-pcb-layout` (`PcbBuilder`) with `eurorack_mech.place_anchored()` and run `pcb_check.py` for **Inner-Loop Check**.
 - **Visual QA:** Hand off `<name>-panel.kicad_pcb` and `<control_board.kicad_pcb>` to `kicad-visual-qa` for rendered 2D/3D inspection.
 - **EMC Analysis:** Copy `references/eurorack-analog-2l.kicad-happy.json` to `.kicad-happy.json` (pure-analog `<20 kHz` modules only) before running `emc` (`kicad-happy`).
-- **Bare-PCB Panel Release:** Hand off `<name>-panel.kicad_pcb` to `jlcpcb-release-pack` with `--assembly bare-pcb` to export panel Gerbers and drills through the **Fab Gate**.
+- **Custom Panel Artwork:** Pass `--blank-front --spec-md panel_svg_spec.md` to `gen_panel.py` and hand off `<name>-panel.kicad_pcb` + `panel_svg_spec.md` to `eurorack-brutalist-panel` for VectorCraft Matte Black + ENIG Gold + White Silkscreen artwork, 40 px/mm audit, and KiCad SVG import.
+- **Bare-PCB Panel Release:** Hand off `<name>-panel.kicad_pcb` to `jlcpcb-release-pack` with `--assembly bare-pcb` to export panel Gerbers and routed oval-slot drills through the **Fab Gate**.

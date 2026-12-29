@@ -25,23 +25,23 @@ Warnings (non-fatal unless ``--strict``):
 from __future__ import annotations
 
 import argparse
-from collections import deque
 import json
 import math
 import re
 import sys
+from collections import deque
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any
 
 _THIS_DIR = str(Path(__file__).resolve().parent)
 if _THIS_DIR not in sys.path:
     sys.path.insert(0, _THIS_DIR)
 
-import _hw_path  # noqa: E402, F401
-
-from kicad_hw import sexp  # noqa: E402
-import eurorack_mech as mech  # noqa: E402
+import _hw_path  # noqa: F401
+import eurorack_mech as mech
+from kicad_hw import sexp
 
 CUTOUT_ALIGNMENT_TOL_MM = 0.05
 JACK_MIN_PITCH_MM = 9.5
@@ -69,7 +69,7 @@ class LintFinding:
     refs: list[str]
 
 
-def _extract_edge_bbox(root: list[Any]) -> Optional[tuple[float, float, float, float]]:
+def _extract_edge_bbox(root: list[Any]) -> tuple[float, float, float, float] | None:
     xs: list[float] = []
     ys: list[float] = []
     for tag in ("gr_line", "gr_rect", "gr_arc"):
@@ -109,7 +109,7 @@ def _fp_pos(fp_node: list[Any]) -> tuple[float, float, float, str]:
     return x, y, rot, layer
 
 
-def _extract_net_name(net_node: Optional[list[Any]]) -> str:
+def _extract_net_name(net_node: list[Any] | None) -> str:
     """Extract net name from KiCad 5-9 ``(net <id> "<name>")`` or KiCad 10 ``(net "<name>")``."""
     if net_node is None:
         return ""
@@ -124,7 +124,7 @@ def _pad_net_name(pad_node: list[Any]) -> str:
     return _extract_net_name(sexp.find_first(pad_node, "net"))
 
 
-def _parse_ohms(value: str) -> Optional[float]:
+def _parse_ohms(value: str) -> float | None:
     s = value.strip().upper().replace("OHM", "").replace("Ω", "").strip()
     m = re.match(r"^(\d+(?:\.\d+)?)\s*([RKM])?(\d+)?$", s)
     if not m:
@@ -138,7 +138,7 @@ def _parse_ohms(value: str) -> Optional[float]:
     return num * mult
 
 
-def _parse_farads(value: str) -> Optional[float]:
+def _parse_farads(value: str) -> float | None:
     s = value.strip().replace("µ", "u").replace("μ", "u")
     m = re.match(r"^(\d+(?:\.\d+)?)\s*([pnuµm]?)[fF]?", s)
     if not m:
@@ -155,9 +155,10 @@ def _is_power_header(fp_id: str, ref: str, val: str, pad_nums: set[str]) -> bool
     val_l = val.lower()
     if any(k in fp_l for k in ("2x05", "2x08", "eurorack_power", "doepfer")):
         return True
-    if ("pwr" in ref_l or "power" in val_l) and {"1", "2", "9", "10"}.issubset(pad_nums):
-        return True
-    return False
+    return bool(
+        ("pwr" in ref_l or "power" in val_l)
+        and {"1", "2", "9", "10"}.issubset(pad_nums)
+    )
 
 
 def _is_neg12_net(name: str) -> bool:
@@ -211,8 +212,10 @@ def _reaches_rail_via_series_rpp(
     return False
 
 
-def _extract_npth_cutouts(panel_root: list[Any]) -> list[tuple[str, float, float, float]]:
-    """Return list of (ref, x, y, drill_mm) for circular NPTH cutouts on a panel PCB."""
+def _extract_npth_cutouts(
+    panel_root: list[Any],
+) -> list[tuple[str, float, float, float]]:
+    """Return list of (ref, x, y, drill_mm) for circular panel cutouts (NPTH and FR4 PTH GND)."""
     holes: list[tuple[str, float, float, float]] = []
     for fp_node in sexp.find_all(panel_root, "footprint"):
         fx, fy, frot, flayer = _fp_pos(fp_node)
@@ -222,7 +225,7 @@ def _extract_npth_cutouts(panel_root: list[Any]) -> list[tuple[str, float, float
             if len(pad) < 4:
                 continue
             pad_type = str(pad[2])
-            if pad_type != "np_thru_hole":
+            if pad_type not in ("np_thru_hole", "thru_hole"):
                 continue
             drill = sexp.find_first(pad, "drill")
             if drill is None or len(drill) < 2:
@@ -234,7 +237,9 @@ def _extract_npth_cutouts(panel_root: list[Any]) -> list[tuple[str, float, float
             pat = sexp.find_first(pad, "at")
             px = float(pat[1]) if pat is not None and len(pat) >= 3 else 0.0
             py = float(pat[2]) if pat is not None and len(pat) >= 3 else 0.0
-            wx, wy = mech.anchor_from_footprint_origin(fx, fy, (px, py), rot_deg=frot, side=side)
+            wx, wy = mech.anchor_from_footprint_origin(
+                fx, fy, (px, py), rot_deg=frot, side=side
+            )
             holes.append((ref, wx, wy, diam))
     return holes
 
@@ -242,12 +247,12 @@ def _extract_npth_cutouts(panel_root: list[Any]) -> list[tuple[str, float, float
 def lint_eurorack(
     pcb_path: Path | str,
     *,
-    hp: Optional[int] = None,
-    material: Optional[str] = None,
+    hp: int | None = None,
+    material: str | None = None,
     panel_path: Path | str | None = None,
     panel_spec_path: Path | str | None = None,
-    offset_x: Optional[float] = None,
-    offset_y: Optional[float] = None,
+    offset_x: float | None = None,
+    offset_y: float | None = None,
     extra_catalog: Path | str | None = None,
     kicad_happy_config: Path | str | None = None,
     strict: bool = False,
@@ -257,7 +262,7 @@ def lint_eurorack(
     root = sexp.load_file(pcb)
     catalog = mech.load_catalog(extra_catalog=extra_catalog)
 
-    pspec: Optional[mech.PanelSpec] = None
+    pspec: mech.PanelSpec | None = None
     if panel_spec_path is not None:
         pspec = mech.load_panel_spec(panel_spec_path)
         if hp is None:
@@ -278,12 +283,16 @@ def lint_eurorack(
 
     findings: list[LintFinding] = []
 
-    def add_error(code: str, message: str, refs: Optional[list[str]] = None) -> None:
-        findings.append(LintFinding(code=code, severity="error", message=message, refs=refs or []))
+    def add_error(code: str, message: str, refs: list[str] | None = None) -> None:
+        findings.append(
+            LintFinding(code=code, severity="error", message=message, refs=refs or [])
+        )
 
-    def add_warn(code: str, message: str, refs: Optional[list[str]] = None) -> None:
+    def add_warn(code: str, message: str, refs: list[str] | None = None) -> None:
         sev = "error" if strict else "warning"
-        findings.append(LintFinding(code=code, severity=sev, message=message, refs=refs or []))
+        findings.append(
+            LintFinding(code=code, severity=sev, message=message, refs=refs or [])
+        )
 
     # ------------------------------------------------------------------
     # 1. Board dimensions & rail clearance (EU-001, EU-002, EU-003)
@@ -414,20 +423,32 @@ def lint_eurorack(
         # Zero B.Cu segments/vias/zones and zero B.SilkS text
         for seg in sexp.find_all(root, "segment") + sexp.find_all(root, "arc"):
             if sexp.atom(seg, "layer") == "B.Cu":
-                add_error("EU-007", "Aluminum panel contains B.Cu copper track; must be single-sided")
+                add_error(
+                    "EU-007",
+                    "Aluminum panel contains B.Cu copper track; must be single-sided",
+                )
                 break
         if sexp.find_all(root, "via"):
-            add_error("EU-007", "Aluminum panel contains plated via(s); aluminum panels must be strictly NPTH")
+            add_error(
+                "EU-007",
+                "Aluminum panel contains plated via(s); aluminum panels must be strictly NPTH",
+            )
         for zone in sexp.find_all(root, "zone"):
             lyr = sexp.atom(zone, "layer", "") or ""
             lyrs_node = sexp.find_first(zone, "layers")
             lyrs = [str(x) for x in lyrs_node[1:]] if lyrs_node else [lyr]
             if any(x in ("B.Cu", "*.Cu") for x in lyrs):
-                add_error("EU-007", "Aluminum panel contains B.Cu copper zone; must be single-sided")
+                add_error(
+                    "EU-007",
+                    "Aluminum panel contains B.Cu copper zone; must be single-sided",
+                )
                 break
         for txt in sexp.find_all(root, "gr_text"):
             if sexp.atom(txt, "layer") in ("B.SilkS", "B.Silkscreen"):
-                add_error("EU-007", "Aluminum panel contains B.SilkS text; aluminum panels are single-sided (F.SilkS only)")
+                add_error(
+                    "EU-007",
+                    "Aluminum panel contains B.SilkS text; aluminum panels are single-sided (F.SilkS only)",
+                )
                 break
 
     # ------------------------------------------------------------------
@@ -443,7 +464,10 @@ def lint_eurorack(
     silk_texts: list[tuple[str, float, float]] = []
     for gr_txt in sexp.find_all(root, "gr_text"):
         lyr = sexp.atom(gr_txt, "layer", "") or ""
-        if lyr in ("F.SilkS", "B.SilkS", "F.Silkscreen", "B.Silkscreen") and len(gr_txt) >= 2:
+        if (
+            lyr in ("F.SilkS", "B.SilkS", "F.Silkscreen", "B.Silkscreen")
+            and len(gr_txt) >= 2
+        ):
             at = sexp.find_first(gr_txt, "at")
             tx = float(at[1]) if at is not None and len(at) >= 3 else 0.0
             ty = float(at[2]) if at is not None and len(at) >= 3 else 0.0
@@ -452,7 +476,7 @@ def lint_eurorack(
     power_headers: list[tuple[str, float, float, dict[str, str]]] = []
     control_anchors: list[tuple[str, mech.PartCatalogEntry, float, float]] = []
     jacks: list[tuple[str, float, float, str]] = []
-    resistors_by_net: dict[str, list[tuple[str, Optional[float]]]] = {}
+    resistors_by_net: dict[str, list[tuple[str, float | None]]] = {}
     series_rpp_by_net: dict[str, list[tuple[str, set[str]]]] = {}
     has_reverse_polarity_protection = False
     has_bulk_pos12 = False
@@ -470,7 +494,10 @@ def lint_eurorack(
         # Collect footprint silkscreen text
         for ftxt in sexp.find_all(fp_node, "fp_text"):
             lyr = sexp.atom(ftxt, "layer", "") or ""
-            if lyr in ("F.SilkS", "B.SilkS", "F.Silkscreen", "B.Silkscreen") and len(ftxt) >= 3:
+            if (
+                lyr in ("F.SilkS", "B.SilkS", "F.Silkscreen", "B.Silkscreen")
+                and len(ftxt) >= 3
+            ):
                 silk_texts.append((str(ftxt[2]), fx, fy))
 
         pad_nets: dict[str, str] = {}
@@ -583,7 +610,7 @@ def lint_eurorack(
             exp_x = ax + eff_ox
             exp_y = ay + eff_oy
             best_d = float("inf")
-            best_hole: Optional[tuple[str, float, float, float]] = None
+            best_hole: tuple[str, float, float, float] | None = None
             for h in panel_holes:
                 d = math.hypot(h[1] - exp_x, h[2] - exp_y)
                 if d < best_d:
@@ -593,7 +620,7 @@ def lint_eurorack(
                 detail = (
                     f"nearest cutout {best_hole[0]} is {best_d:.3f} mm off"
                     if best_hole is not None
-                    else "no NPTH cutouts found on panel"
+                    else "no circular cutouts found on panel"
                 )
                 add_error(
                     "EU-006",
@@ -663,9 +690,9 @@ def lint_eurorack(
                     [ref_a, ref_b],
                 )
                 continue
-            both_jacks = ("jack" in ent_a.footprint.lower() or ent_a.id == "WQP-PJ398SM") and (
-                "jack" in ent_b.footprint.lower() or ent_b.id == "WQP-PJ398SM"
-            )
+            both_jacks = (
+                "jack" in ent_a.footprint.lower() or ent_a.id == "WQP-PJ398SM"
+            ) and ("jack" in ent_b.footprint.lower() or ent_b.id == "WQP-PJ398SM")
             if both_jacks and dist < JACK_MIN_PITCH_MM - 1e-6:
                 add_warn(
                     "EU-W04",
@@ -680,7 +707,7 @@ def lint_eurorack(
                 )
 
     # EU-W05: Analog-2L EMC suppressions used on a board with MCU/switching/clock nets
-    cfg_path: Optional[Path] = None
+    cfg_path: Path | None = None
     if kicad_happy_config is not None:
         cfg_path = Path(kicad_happy_config)
     else:
@@ -691,7 +718,7 @@ def lint_eurorack(
     if cfg_path is not None and cfg_path.is_file():
         try:
             cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-        except Exception:
+        except (OSError, ValueError):
             cfg = {}
         sup_ids = {
             str(s.get("rule_id", ""))
@@ -715,10 +742,13 @@ def lint_eurorack(
     has_rev_label = False
     for gr_txt in sexp.find_all(root, "gr_text"):
         lyr = sexp.atom(gr_txt, "layer", "") or ""
-        if lyr in ("F.SilkS", "B.SilkS", "F.Silkscreen", "B.Silkscreen") and len(gr_txt) >= 2:
-            if _REV_LABEL_RE.search(str(gr_txt[1])):
-                has_rev_label = True
-                break
+        if (
+            lyr in ("F.SilkS", "B.SilkS", "F.Silkscreen", "B.Silkscreen")
+            and len(gr_txt) >= 2
+            and _REV_LABEL_RE.search(str(gr_txt[1]))
+        ):
+            has_rev_label = True
+            break
     if not has_rev_label:
         add_warn(
             "SILK-REV",
@@ -747,11 +777,13 @@ def lint_eurorack(
     }
 
 
-def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Lint 3U Eurorack control PCBs and front panels against Doepfer standards."
     )
-    parser.add_argument("pcb", type=Path, help="Target control or panel .kicad_pcb file.")
+    parser.add_argument(
+        "pcb", type=Path, help="Target control or panel .kicad_pcb file."
+    )
     parser.add_argument("--hp", type=int, default=None, help="Module HP width.")
     parser.add_argument(
         "--material",
@@ -771,21 +803,42 @@ def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         default=None,
         help="Optional panel.json supplying hp and pcb_origin.",
     )
-    parser.add_argument("--offset-x", type=float, default=None, help="Control PCB X offset in panel space (mm).")
-    parser.add_argument("--offset-y", type=float, default=None, help="Control PCB Y offset in panel space (mm).")
-    parser.add_argument("--catalog", type=Path, default=None, help="Optional project-local parts JSON catalog.")
+    parser.add_argument(
+        "--offset-x",
+        type=float,
+        default=None,
+        help="Control PCB X offset in panel space (mm).",
+    )
+    parser.add_argument(
+        "--offset-y",
+        type=float,
+        default=None,
+        help="Control PCB Y offset in panel space (mm).",
+    )
+    parser.add_argument(
+        "--catalog",
+        type=Path,
+        default=None,
+        help="Optional project-local parts JSON catalog.",
+    )
     parser.add_argument(
         "--kicad-happy-config",
         type=Path,
         default=None,
         help="Path to .kicad-happy.json for analog-2L EMC suppression advisory check.",
     )
-    parser.add_argument("--strict", action="store_true", help="Treat warnings as non-zero exit failures.")
-    parser.add_argument("--json", action="store_true", help="Emit JSON report to stdout.")
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Treat warnings as non-zero exit failures.",
+    )
+    parser.add_argument(
+        "--json", action="store_true", help="Emit JSON report to stdout."
+    )
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = _parse_args(argv)
     report = lint_eurorack(
         args.pcb,
