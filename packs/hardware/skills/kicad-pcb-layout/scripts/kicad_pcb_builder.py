@@ -21,6 +21,7 @@ if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
 import _hw_path  # noqa: F401
+import pcb_router
 from kicad_hw import fab_presets, sexp
 from kicad_hw import netlist as hw_netlist
 from pcb_router import (
@@ -570,10 +571,6 @@ def estimate_silkscreen_text_size_mm(
     return (w, h)
 
 
-def _normalize_silk_sides(side: str) -> tuple[str, ...]:
-    return normalize_board_sides(side)
-
-
 def _ref_alpha_prefix(ref: str) -> str:
     m = re.match(r"^([A-Za-z]+)", ref.strip())
     return m.group(1).upper() if m else ""
@@ -679,7 +676,7 @@ def compute_silkscreen_label_positions(
             f"Unsupported on_overflow policy: {on_overflow!r} (expected 'hide' or 'keep_best')"
         )
 
-    target_sides = _normalize_silk_sides(side)
+    target_sides = normalize_board_sides(side)
     value_prefix_set = {p.strip().upper() for p in value_prefixes if p and p.strip()}
     bx0, by0, bx1, by1 = (float(v) for v in board_bbox)
 
@@ -1394,7 +1391,7 @@ def add_qr_keepout(
     x0, y0, x1, y1 = qr_keepout_rect(
         x_mm, y_mm, size_mm=size_mm, margin_mm=margin_mm, centered=centered
     )
-    layers = [f"{s}.Cu" for s in _normalize_silk_sides(side)]
+    layers = [f"{s}.Cu" for s in normalize_board_sides(side)]
     return _add_rule_area_zone(
         board,
         ((x0, y0), (x1, y0), (x1, y1), (x0, y1)),
@@ -1478,7 +1475,7 @@ def place_silkscreen_labels(
     KiCad field ownership, layer, mirroring, and DRC-safe text sizing are preserved.
     """
     pn = _require_pcbnew()
-    target_sides = _normalize_silk_sides(side)
+    target_sides = normalize_board_sides(side)
     board_bbox = _board_bbox_mm(board)
 
     pad_obs_by_side: dict[str, list[tuple[float, float, float, float]]] = {}
@@ -2347,8 +2344,6 @@ class PcbBuilder:
 
     def clear_unlocked_routing(self, *, clear_zones: bool = True) -> dict[str, int]:
         """Remove unlocked tracks, vias, and (optionally) copper pour zones."""
-        import pcb_router
-
         return pcb_router.clear_unlocked_routing(self.board, clear_zones=clear_zones)
 
     def route_nets(
@@ -2364,8 +2359,6 @@ class PcbBuilder:
         refill: bool = True,
     ) -> Any:
         """Route unrouted nets via ``pcb_router.route_board`` using ``self.rules``."""
-        import pcb_router
-
         return pcb_router.route_board(
             self.board,
             self.rules,
