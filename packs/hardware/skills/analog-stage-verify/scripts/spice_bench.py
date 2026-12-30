@@ -38,7 +38,13 @@ if _SCRIPT_DIR not in sys.path:
 
 import _hw_path  # noqa: F401
 from kicad_hw import sexp, toolchain
-from stage_audit import AuditFinding, AuditReport, parse_eng_value
+from stage_audit import (
+    AuditFinding,
+    AuditReport,
+    _mpn_match_score,
+    _norm_mpn,
+    parse_eng_value,
+)
 
 # ---------------------------------------------------------------------------
 # Canonical Model Fidelity tiers (GLOSSARY.md)
@@ -488,8 +494,6 @@ def _lookup_project_spice_model(
     return None
 
 
-_MIN_MPN_PREFIX_LEN = 4
-
 _DIODE_TYPE_DEFAULTS: dict[str, dict[str, float]] = {
     "schottky": {
         "N": 1.05,
@@ -569,32 +573,6 @@ _COND_IF_RE = re.compile(
     r"\bI_?F\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*(u|µ|m|k)?A\b",
     re.IGNORECASE,
 )
-
-
-def _norm_mpn(text: str) -> str:
-    return re.sub(r"[^A-Z0-9]", "", text.upper())
-
-
-def _mpn_match_score(query_norm: str, cand_norm: str) -> tuple[int, int] | None:
-    """Return ``(tier, overlap_len)`` if *query_norm* matches *cand_norm*, else ``None``.
-
-    Tiers (higher is preferred):
-    - ``2``: exact normalized match
-    - ``1``: guarded bidirectional prefix match (``shorter >= _MIN_MPN_PREFIX_LEN``)
-    - ``0``: guarded bidirectional containment match (``shorter >= _MIN_MPN_PREFIX_LEN``)
-    """
-    if not query_norm or not cand_norm:
-        return None
-    if query_norm == cand_norm:
-        return (2, len(cand_norm))
-    shorter = min(len(query_norm), len(cand_norm))
-    if shorter < _MIN_MPN_PREFIX_LEN:
-        return None
-    if query_norm.startswith(cand_norm) or cand_norm.startswith(query_norm):
-        return (1, shorter)
-    if query_norm in cand_norm or cand_norm in query_norm:
-        return (0, shorter)
-    return None
 
 
 def _extract_spec_entry(
@@ -856,7 +834,7 @@ def _lookup_datasheet_extraction(project_dir: Path, mpn: str) -> dict[str, Any] 
 
         file_best: tuple[int, int] | None = None
         for cand in candidates:
-            score = _mpn_match_score(norm, cand)
+            score = _mpn_match_score(norm, cand, allow_containment=True)
             if score is not None and (file_best is None or score > file_best):
                 file_best = score
 

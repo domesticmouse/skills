@@ -2446,6 +2446,90 @@ class TestTicket04PcbPorts(unittest.TestCase):
         with mock.patch.object(pcb_router, "_require_pcbnew", return_value=fake_pn):
             self.assertEqual(pcb_router.stitch_gnd_voids(board_no_zones, "GND"), 0)
 
+    def test_geom_shared_leaf_helpers_and_reexports(self) -> None:
+        from types import SimpleNamespace
+
+        import _geom
+        import kicad_pcb_builder as pb
+        import pcb_dfm_lint as dfm
+        import pcb_router
+
+        # Re-exports stay identical across modules
+        self.assertIs(pb.point_in_polygon, _geom.point_in_polygon)
+        self.assertIs(pb.normalize_board_sides, _geom.normalize_board_sides)
+        self.assertIs(pb.qr_keepout_rect, _geom.qr_keepout_rect)
+        self.assertIs(pcb_router.normalize_board_sides, _geom.normalize_board_sides)
+        self.assertIs(pcb_router.qr_keepout_rect, _geom.qr_keepout_rect)
+        self.assertEqual(pb.QR_SIZE_MM, _geom.QR_SIZE_MM)
+        self.assertEqual(pcb_router.QR_KEEPOUT_MARGIN_MM, _geom.QR_KEEPOUT_MARGIN_MM)
+
+        # Segments touching at endpoint: True with include_touching=True, False with include_touching=False
+        self.assertTrue(
+            _geom.segments_intersect((0.0, 0.0), (2.0, 0.0), (2.0, 0.0), (2.0, 2.0))
+        )
+        self.assertFalse(
+            _geom.segments_intersect(
+                (0.0, 0.0),
+                (2.0, 0.0),
+                (2.0, 0.0),
+                (2.0, 2.0),
+                include_touching=False,
+            )
+        )
+        # pcb_dfm_lint preserves strict-crossing semantics for keepout boundary touch
+        self.assertFalse(
+            dfm._segments_intersect((0.0, 0.0), (2.0, 0.0), (2.0, 0.0), (2.0, 2.0))
+        )
+        self.assertTrue(
+            dfm._segments_intersect((0.0, 0.0), (2.0, 2.0), (0.0, 2.0), (2.0, 0.0))
+        )
+
+        # mm_pt works with an explicit pcbnew-like namespace
+        fake_pn = SimpleNamespace(
+            FromMM=lambda v: round(v * 1_000_000),
+            VECTOR2I=lambda x, y: (x, y),
+        )
+        self.assertEqual(_geom.mm_pt(1.5, 2.25, fake_pn), (1_500_000, 2_250_000))
+
+    def test_silkscreen_config_dataclass_and_overrides(self) -> None:
+        import kicad_pcb_builder as pb
+
+        board_bbox = (0.0, 0.0, 40.0, 40.0)
+        fps = [
+            pb.SilkscreenFootprint(
+                "R1", "10k", "F", 20.0, 20.0, (19.0, 19.3, 21.0, 20.7)
+            )
+        ]
+
+        cfg = pb.SilkscreenConfig(side="F", value_prefixes=["R", "C"])
+        self.assertEqual(cfg.value_prefixes, ("R", "C"))
+
+        res_cfg = pb.compute_silkscreen_label_positions(fps, board_bbox, config=cfg)
+        res_kw = pb.compute_silkscreen_label_positions(
+            fps, board_bbox, side="F", value_prefixes=("R", "C")
+        )
+        self.assertEqual(res_cfg.placed["R1"], res_kw.placed["R1"])
+        self.assertEqual(res_cfg.placed["R1"].text, "10k")
+
+        # Keyword override on top of config
+        res_override = pb.compute_silkscreen_label_positions(
+            fps, board_bbox, config=cfg, mode="ref_and_value"
+        )
+        self.assertIn("R1:Reference", res_override.placed)
+        self.assertIn("R1:Value", res_override.placed)
+
+        # Unknown keyword rejected with TypeError
+        with self.assertRaises(TypeError):
+            pb.compute_silkscreen_label_positions(
+                fps, board_bbox, config=cfg, not_a_real_option=True
+            )
+
+        # Invalid config values rejected at construction time
+        with self.assertRaises(ValueError):
+            pb.SilkscreenConfig(height_mm=0.5)
+        with self.assertRaises(ValueError):
+            pb.SilkscreenConfig(side="Z")
+
 
 if __name__ == "__main__":
     unittest.main()

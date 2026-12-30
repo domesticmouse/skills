@@ -839,19 +839,47 @@ def _check_asv003(nl: Netlist, min_load_ratio: float) -> list[AuditFinding]:
     return findings
 
 
+_MIN_MPN_PREFIX_LEN = 4
+
+
 def _norm_mpn(text: str) -> str:
+    """Normalize an MPN or filename stem to uppercase alphanumeric characters."""
     return re.sub(r"[^A-Z0-9]", "", text.upper())
 
 
-def _mpn_match_score(query: str, candidate: str) -> tuple[int, int] | None:
-    if not query or not candidate:
+def _mpn_match_score(
+    query_norm: str,
+    cand_norm: str,
+    *,
+    allow_containment: bool = False,
+) -> tuple[int, int] | None:
+    """Return ``(tier, overlap_len)`` if *query_norm* matches *cand_norm*, else ``None``.
+
+    Tiers (higher is preferred):
+    - ``3``: exact normalized match
+    - ``2``: candidate is a prefix of query (e.g. datasheet ``TL074H`` vs ordering code ``TL074HIDR``)
+    - ``1``: query is a prefix of candidate (e.g. schematic ``NE5532`` vs datasheet ``NE5532DR``)
+    - ``0``: guarded bidirectional substring containment (only when *allow_containment* is True)
+
+    Partial matches require ``min(len(query_norm), len(cand_norm)) >= _MIN_MPN_PREFIX_LEN``
+    to prevent short tokens like ``"TL"`` or ``"NE5"`` from false-matching.
+    ``stage_audit`` defaults to ``allow_containment=False`` (strict prefix matching for BJT
+    ``vebo_max`` lookup), while ``spice_bench`` passes ``allow_containment=True`` so
+    prefixed/descriptive filenames or composite ``source.mpn`` strings still resolve.
+    """
+    if not query_norm or not cand_norm:
         return None
-    if query == candidate:
-        return (3, len(candidate))
-    if len(candidate) >= 4 and query.startswith(candidate):
-        return (2, len(candidate))
-    if len(query) >= 4 and candidate.startswith(query):
-        return (1, len(query))
+    if query_norm == cand_norm:
+        return (3, len(cand_norm))
+    shorter = min(len(query_norm), len(cand_norm))
+    if shorter < _MIN_MPN_PREFIX_LEN:
+        return None
+    if query_norm.startswith(cand_norm):
+        return (2, len(cand_norm))
+    if cand_norm.startswith(query_norm):
+        return (1, len(query_norm))
+    if allow_containment and (query_norm in cand_norm or cand_norm in query_norm):
+        return (0, shorter)
     return None
 
 

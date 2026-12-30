@@ -14,7 +14,6 @@ Python 3.9+ stdlib-only.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import subprocess
 import sys
@@ -37,26 +36,12 @@ LIBRARY_ERC_WARNING_TYPES = frozenset(
 
 def default_out_dir(schematic: Path | str) -> Path:
     """Return the path-hash-namespaced default output directory under /tmp."""
-    resolved = Path(schematic).resolve()
-    digest = hashlib.sha256(str(resolved).encode("utf-8")).hexdigest()[:8]
-    return Path("/tmp/kicad-sch-check") / f"{resolved.stem}-{digest}"
+    return toolchain.default_out_dir(schematic, "kicad-sch-check")
 
 
 def _prune_stale_renders(out_dir: Path) -> None:
     """Remove stale PNGs and manifest.json from an output directory before rendering."""
-    if not out_dir.is_dir():
-        return
-    for stale in list(out_dir.glob("*.png")):
-        try:
-            stale.unlink()
-        except OSError:
-            pass
-    manifest = out_dir / "manifest.json"
-    if manifest.is_file():
-        try:
-            manifest.unlink()
-        except OSError:
-            pass
+    toolchain.prune_stale_renders(out_dir)
 
 
 def _parse_erc_json(erc_path: Path) -> dict[str, Any]:

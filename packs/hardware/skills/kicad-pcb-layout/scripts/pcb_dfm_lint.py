@@ -34,6 +34,15 @@ if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
 import _hw_path  # noqa: F401
+from _geom import (
+    point_in_polygon as _point_in_polygon,
+)
+from _geom import (
+    point_to_segment_dist as _point_to_seg_dist,
+)
+from _geom import (
+    segments_intersect as _geom_segments_intersect,
+)
 from kicad_hw import fab_presets, mechanical_anchors, sexp
 
 _EPS = 1e-6
@@ -159,52 +168,13 @@ def _local_to_world(
     return (fx + lx * c - ly * s, fy + lx * s + ly * c)
 
 
-def _point_in_polygon(
-    x: float, y: float, polygon: Sequence[tuple[float, float]]
-) -> bool:
-    n = len(polygon)
-    if n < 3:
-        return False
-    inside = False
-    j = n - 1
-    for i in range(n):
-        xi, yi = polygon[i]
-        xj, yj = polygon[j]
-        if ((yi > y) != (yj > y)) and (
-            x < (xj - xi) * (y - yi) / ((yj - yi) or 1e-12) + xi
-        ):
-            inside = not inside
-        j = i
-    return inside
-
-
-def _point_to_seg_dist(
-    px: float, py: float, ax: float, ay: float, bx: float, by: float
-) -> float:
-    dx, dy = bx - ax, by - ay
-    l2 = dx * dx + dy * dy
-    if l2 <= 1e-15:
-        return math.hypot(px - ax, py - ay)
-    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / l2))
-    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
-
-
 def _segments_intersect(
     a1: tuple[float, float],
     a2: tuple[float, float],
     b1: tuple[float, float],
     b2: tuple[float, float],
 ) -> bool:
-    def _ccw(
-        p: tuple[float, float], q: tuple[float, float], r: tuple[float, float]
-    ) -> float:
-        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
-
-    d1, d2 = _ccw(a1, a2, b1), _ccw(a1, a2, b2)
-    d3, d4 = _ccw(b1, b2, a1), _ccw(b1, b2, a2)
-    return ((d1 > 0 and d2 < 0) or (d1 < 0 and d2 > 0)) and (
-        (d3 > 0 and d4 < 0) or (d3 < 0 and d4 > 0)
-    )
+    return _geom_segments_intersect(a1, a2, b1, b2, include_touching=False)
 
 
 def _circle_intersects_polygon(

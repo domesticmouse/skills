@@ -7,6 +7,7 @@ and the image rasterizer (``sips`` on macOS, ``pdftoppm`` + ``PIL`` on Linux).
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import os
 import re
@@ -366,3 +367,27 @@ def find_rasterizer() -> str | None:
     if shutil.which("pdftoppm") and importlib.util.find_spec("PIL") is not None:
         return "pdftoppm+pil"
     return None
+
+
+def default_out_dir(target_path: Path | str, namespace: str) -> Path:
+    """Return a path-hash-namespaced default output directory under ``/tmp/<namespace>/``."""
+    resolved = Path(target_path).resolve()
+    digest = hashlib.sha256(str(resolved).encode("utf-8")).hexdigest()[:8]
+    return Path("/tmp") / namespace / f"{resolved.stem}-{digest}"
+
+
+def prune_stale_renders(out_dir: Path) -> None:
+    """Remove stale PNGs and ``manifest.json`` from an output directory before rendering."""
+    if not out_dir.is_dir():
+        return
+    for stale in list(out_dir.glob("*.png")):
+        try:
+            stale.unlink()
+        except OSError:
+            pass
+    manifest = out_dir / "manifest.json"
+    if manifest.is_file():
+        try:
+            manifest.unlink()
+        except OSError:
+            pass

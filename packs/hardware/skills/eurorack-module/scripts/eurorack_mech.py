@@ -23,7 +23,7 @@ if _THIS_DIR not in sys.path:
     sys.path.insert(0, _THIS_DIR)
 
 import _hw_path  # noqa: F401
-from kicad_hw import toolchain
+from kicad_hw import mechanical_anchors, toolchain
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_CATALOG_PATH = SKILL_DIR / "references" / "eurorack_parts.json"
@@ -185,17 +185,8 @@ def hp_spec(hp: int) -> EurorackSpec:
 
 
 def _parse_catalog_entries(raw: Any) -> dict[str, PartCatalogEntry]:
-    if isinstance(raw, dict) and "parts" in raw:
-        items = raw["parts"]
-    elif isinstance(raw, list):
-        items = raw
-    elif isinstance(raw, dict):
-        items = [dict(v, id=k) if "id" not in v else v for k, v in raw.items()]
-    else:
-        raise ValueError("Catalog JSON must contain a 'parts' list or mapping")
-
     entries: dict[str, PartCatalogEntry] = {}
-    for item in items:
+    for item in mechanical_anchors.iter_catalog_entries(raw, key_field="id"):
         pid = str(item["id"])
         off = item["anchor_offset_mm"]
         if not isinstance(off, (list, tuple)) or len(off) != 2:

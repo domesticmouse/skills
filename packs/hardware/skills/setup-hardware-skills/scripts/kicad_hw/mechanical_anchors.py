@@ -60,31 +60,42 @@ def default_catalog_path(start: Path | str | None = None) -> Path | None:
     return candidate if candidate.is_file() else None
 
 
+def iter_catalog_entries(raw: Any, *, key_field: str) -> list[dict[str, Any]]:
+    """Normalize a catalog JSON payload into a list of entry dicts.
+
+    Supports all three catalog JSON shapes:
+    1. Top-level list of entry objects: ``[{...}, ...]``
+    2. Wrapped list under ``"parts"`` or ``"entries"``: ``{"parts": [{...}, ...]}``
+    3. Mapping keyed by *key_field*: ``{"<key>": {...}, ...}`` (injects *key_field*
+       from the dict key when absent or empty).
+    """
+    if isinstance(raw, list):
+        return [dict(item) for item in raw if isinstance(item, dict)]
+    if isinstance(raw, dict):
+        for list_key in ("parts", "entries"):
+            if list_key in raw:
+                seq = raw[list_key]
+                if not isinstance(seq, list):
+                    raise ValueError(f"Catalog JSON {list_key!r} field must be a list")
+                return [dict(item) for item in seq if isinstance(item, dict)]
+        items: list[dict[str, Any]] = []
+        for key, val in raw.items():
+            if isinstance(val, dict):
+                entry = dict(val)
+                if not str(entry.get(key_field, "")).strip():
+                    entry[key_field] = key
+                items.append(entry)
+        return items
+    raise ValueError("Catalog JSON must contain a 'parts' list or mapping")
+
+
 def _parse_catalog_entries(raw: Any) -> dict[str, dict[str, Any]]:
     """Normalize a catalog JSON payload into ``{footprint_lib_id: entry}``."""
     entries: dict[str, dict[str, Any]] = {}
-    if isinstance(raw, dict):
-        parts = raw.get("parts")
-        if isinstance(parts, list):
-            for item in parts:
-                if isinstance(item, dict):
-                    fp = str(item.get("footprint", "")).strip()
-                    if fp:
-                        entries[fp] = dict(item)
-        else:
-            for key, val in raw.items():
-                if isinstance(val, dict):
-                    fp = str(val.get("footprint", key)).strip()
-                    if fp:
-                        entry = dict(val)
-                        entry.setdefault("footprint", fp)
-                        entries[fp] = entry
-    elif isinstance(raw, list):
-        for item in raw:
-            if isinstance(item, dict):
-                fp = str(item.get("footprint", "")).strip()
-                if fp:
-                    entries[fp] = dict(item)
+    for item in iter_catalog_entries(raw, key_field="footprint"):
+        fp = str(item.get("footprint", "")).strip()
+        if fp:
+            entries[fp] = item
     return entries
 
 

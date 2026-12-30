@@ -22,45 +22,24 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+
+from _geom import (
+    QR_KEEPOUT_MARGIN_MM,
+    QR_SIZE_MM,
+    mm_pt,
+    normalize_board_sides,
+    qr_keepout_rect,
+)
+from _geom import point_in_polygon as _point_in_polygon
+from _geom import point_to_segment_dist as _point_to_segment_dist
+from _geom import require_pcbnew as _require_pcbnew
+from _geom import segments_intersect as _segments_intersect
+
 LAYER_NAMES: tuple[str, str] = ("F.Cu", "B.Cu")
 LAYER_TO_IDX: dict[str, int] = {"F.Cu": 0, "B.Cu": 1}
-QR_SIZE_MM = 5.0
-QR_KEEPOUT_MARGIN_MM = 0.50
-
-
-def normalize_board_sides(side: str) -> tuple[str, ...]:
-    """Normalize a side token (``'F'``, ``'B'``, ``'both'``, layer names) to ``('F',)``, ``('B',)``, or ``('F', 'B')``."""
-    s = side.strip().lower()
-    if s in ("b", "back", "b.cu", "b.silks", "b.silkscreen"):
-        return ("B",)
-    if s in ("f", "front", "f.cu", "f.silks", "f.silkscreen"):
-        return ("F",)
-    if s in ("both", "fb", "bf", "all"):
-        return ("F", "B")
-    raise ValueError(f"Unsupported board side: {side!r} (expected 'B', 'F', or 'both')")
-
-
-def qr_keepout_rect(
-    x_mm: float,
-    y_mm: float,
-    *,
-    size_mm: float = QR_SIZE_MM,
-    margin_mm: float = QR_KEEPOUT_MARGIN_MM,
-    centered: bool = False,
-) -> tuple[float, float, float, float]:
-    """Return ``(x0, y0, x1, y1)`` for a ``5 x 5 mm`` QR box expanded by ``±margin_mm``."""
-    if centered:
-        half = float(size_mm) * 0.5
-        x0, y0, x1, y1 = x_mm - half, y_mm - half, x_mm + half, y_mm + half
-    else:
-        x0, y0, x1, y1 = (
-            float(x_mm),
-            float(y_mm),
-            x_mm + float(size_mm),
-            y_mm + float(size_mm),
-        )
-    m = float(margin_mm)
-    return (round(x0 - m, 4), round(y0 - m, 4), round(x1 + m, 4), round(y1 + m, 4))
 
 
 # ---------------------------------------------------------------------------
@@ -387,37 +366,6 @@ def compute_euclidean_stencil(
     return tuple(offsets)
 
 
-def _point_in_polygon(
-    x: float, y: float, polygon: Sequence[tuple[float, float]]
-) -> bool:
-    n = len(polygon)
-    if n < 3:
-        return False
-    inside = False
-    j = n - 1
-    for i in range(n):
-        xi, yi = polygon[i]
-        xj, yj = polygon[j]
-        if ((yi > y) != (yj > y)) and (
-            x < (xj - xi) * (y - yi) / ((yj - yi) or 1e-12) + xi
-        ):
-            inside = not inside
-        j = i
-    return inside
-
-
-def _point_to_segment_dist(
-    px: float, py: float, ax: float, ay: float, bx: float, by: float
-) -> float:
-    dx = bx - ax
-    dy = by - ay
-    seg_len2 = dx * dx + dy * dy
-    if seg_len2 <= 1e-15:
-        return math.hypot(px - ax, py - ay)
-    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / seg_len2))
-    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
-
-
 def _point_to_polygon_distance(
     x: float, y: float, polygon: Sequence[tuple[float, float]]
 ) -> float:
@@ -434,44 +382,6 @@ def _point_to_polygon_distance(
         d = _point_to_segment_dist(x, y, ax, ay, bx, by)
         best = min(best, d)
     return best
-
-
-def _segments_intersect(
-    a1: tuple[float, float],
-    a2: tuple[float, float],
-    b1: tuple[float, float],
-    b2: tuple[float, float],
-) -> bool:
-    """Return True if closed segments *a1*--*a2* and *b1*--*b2* intersect or touch."""
-
-    def _ccw(
-        p: tuple[float, float], q: tuple[float, float], r: tuple[float, float]
-    ) -> float:
-        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
-
-    def _on_seg(
-        p: tuple[float, float], q: tuple[float, float], r: tuple[float, float]
-    ) -> bool:
-        return (
-            min(p[0], r[0]) - 1e-9 <= q[0] <= max(p[0], r[0]) + 1e-9
-            and min(p[1], r[1]) - 1e-9 <= q[1] <= max(p[1], r[1]) + 1e-9
-        )
-
-    d1 = _ccw(a1, a2, b1)
-    d2 = _ccw(a1, a2, b2)
-    d3 = _ccw(b1, b2, a1)
-    d4 = _ccw(b1, b2, a2)
-    if ((d1 > 0 and d2 < 0) or (d1 < 0 and d2 > 0)) and (
-        (d3 > 0 and d4 < 0) or (d3 < 0 and d4 > 0)
-    ):
-        return True
-    if abs(d1) <= 1e-9 and _on_seg(a1, b1, a2):
-        return True
-    if abs(d2) <= 1e-9 and _on_seg(a1, b2, a2):
-        return True
-    if abs(d3) <= 1e-9 and _on_seg(b1, a1, b2):
-        return True
-    return bool(abs(d4) <= 1e-09 and _on_seg(b1, a2, b2))
 
 
 def _segment_to_segment_dist(
@@ -2284,22 +2194,6 @@ def plan_pour_fanouts(
 # ---------------------------------------------------------------------------
 
 
-def _require_pcbnew() -> Any:
-    """Lazily import ``pcbnew`` (only available under ``KICAD_PYTHON``)."""
-    try:
-        import pcbnew  # type: ignore
-    except ImportError as exc:  # pragma: no cover - exercised under system python3
-        raise RuntimeError(
-            "pcbnew is unavailable in this Python interpreter. "
-            "Run pcb_router.py with KICAD_PYTHON."
-        ) from exc
-    return pcbnew
-
-
-def _mm_pt(pn: Any, x_mm: float, y_mm: float) -> Any:
-    return pn.VECTOR2I(pn.FromMM(float(x_mm)), pn.FromMM(float(y_mm)))
-
-
 def _layer_id(pn: Any, board: Any, layer_name: str) -> int:
     if layer_name == "F.Cu":
         return int(pn.F_Cu)
@@ -2843,7 +2737,7 @@ def stitch_gnd_voids(
             }
 
         bridges = [
-            _mm_pt(pn, v.x, v.y) for v in all_vias if v.net_code == gnd_code
+            mm_pt(v.x, v.y, pn) for v in all_vias if v.net_code == gnd_code
         ] + pth_gnd_pts
 
         adj: list[set[int]] = [set() for _ in range(len(polys_meta))]
@@ -2938,7 +2832,7 @@ def stitch_gnd_voids(
                     sy = round(y0 + iy * 0.50, 2)
                     for ix in range(max(1, int((x1 - x0) / 0.50)) + 1):
                         sx = round(x0 + ix * 0.50, 2)
-                        pt_v = _mm_pt(pn, sx, sy)
+                        pt_v = mm_pt(sx, sy, pn)
                         if sub.Contains(pt_v) and own_live.Contains(pt_v):
                             already_live = True
                             break
@@ -2962,7 +2856,7 @@ def stitch_gnd_voids(
                         vx = gx0
                         while vx <= x1 + 1e-6:
                             rvx, rvy = round(vx, 2), round(vy, 2)
-                            pt_vec = _mm_pt(pn, rvx, rvy)
+                            pt_vec = mm_pt(rvx, rvy, pn)
                             if (
                                 sub.Contains(pt_vec)
                                 and opp_live.Contains(pt_vec)
@@ -2976,7 +2870,7 @@ def stitch_gnd_voids(
                                     (0.0, margin),
                                     (0.0, -margin),
                                 ):
-                                    nb = _mm_pt(pn, rvx + dx, rvy + dy)
+                                    nb = mm_pt(rvx + dx, rvy + dy, pn)
                                     if sub.Contains(nb) and opp_live.Contains(nb):
                                         interior += 1
                                 dist_c = math.hypot(rvx - cx, rvy - cy)
@@ -2996,7 +2890,7 @@ def stitch_gnd_voids(
                         if not _exact_via_clear(rvx, rvy):
                             continue
                         via = pn.PCB_VIA(board)
-                        via.SetPosition(_mm_pt(pn, rvx, rvy))
+                        via.SetPosition(mm_pt(rvx, rvy, pn))
                         via.SetWidth(pn.FromMM(via_diam))
                         via.SetDrill(pn.FromMM(via_drill))
                         via.SetLayerPair(pn.F_Cu, pn.B_Cu)
@@ -3192,8 +3086,8 @@ def route_board(
     if commit:
         for seg in all_segments:
             trk = pn.PCB_TRACK(board)
-            trk.SetStart(_mm_pt(pn, *seg.start_mm))
-            trk.SetEnd(_mm_pt(pn, *seg.end_mm))
+            trk.SetStart(mm_pt(*seg.start_mm, pn=pn))
+            trk.SetEnd(mm_pt(*seg.end_mm, pn=pn))
             trk.SetWidth(pn.FromMM(seg.width_mm))
             trk.SetLayer(_layer_id(pn, board, seg.layer))
             if seg.net:
@@ -3202,7 +3096,7 @@ def route_board(
 
         for v in all_vias:
             via = pn.PCB_VIA(board)
-            via.SetPosition(_mm_pt(pn, v.x_mm, v.y_mm))
+            via.SetPosition(mm_pt(v.x_mm, v.y_mm, pn))
             via.SetWidth(pn.FromMM(v.diameter_mm))
             via.SetDrill(pn.FromMM(v.drill_mm))
             via.SetLayerPair(pn.F_Cu, pn.B_Cu)

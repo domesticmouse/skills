@@ -10,7 +10,6 @@ dirtying ``git status``.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import math
 import re
@@ -83,27 +82,12 @@ class CliArgs:
 
 def default_out_dir(input_path: Path | str) -> Path:
     """Return the path-hash-namespaced default output directory under /tmp."""
-    path = Path(input_path)
-    resolved = path.resolve()
-    digest = hashlib.sha256(str(resolved).encode("utf-8")).hexdigest()[:8]
-    return Path("/tmp/kicad-visual-qa") / f"{path.stem}-{digest}"
+    return toolchain.default_out_dir(input_path, "kicad-visual-qa")
 
 
 def _prune_stale_renders(out_dir: Path) -> None:
     """Remove stale PNGs and manifest.json from an output directory before rendering."""
-    if not out_dir.is_dir():
-        return
-    for stale in list(out_dir.glob("*.png")):
-        try:
-            stale.unlink()
-        except OSError:
-            pass
-    manifest = out_dir / "manifest.json"
-    if manifest.is_file():
-        try:
-            manifest.unlink()
-        except OSError:
-            pass
+    toolchain.prune_stale_renders(out_dir)
 
 
 def _sanitize_name(raw: str) -> str:

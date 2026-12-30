@@ -12,7 +12,7 @@ import os
 import re
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any
 
@@ -21,20 +21,19 @@ if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
 import _hw_path  # noqa: F401
-import pcb_router
-from kicad_hw import fab_presets, sexp
-from kicad_hw import netlist as hw_netlist
-from pcb_router import (
+from _geom import (
     QR_KEEPOUT_MARGIN_MM,
     QR_SIZE_MM,
     normalize_board_sides,
+    point_in_polygon,
     qr_keepout_rect,
 )
-
-try:
-    import pcbnew  # type: ignore
-except ImportError:  # pragma: no cover - exercised under system python3
-    pcbnew = None
+from _geom import mm_pt as _mm_pt
+from _geom import point_to_segment_dist as _point_to_segment_dist
+from _geom import require_pcbnew as _require_pcbnew
+from _geom import segments_intersect as _segments_intersect
+from kicad_hw import fab_presets, sexp
+from kicad_hw import netlist as hw_netlist
 
 DEFAULT_FIDUCIAL_FP = "Fiducial:Fiducial_1mm_Mask2mm"
 MIN_FIDUCIAL_EDGE_CLEARANCE_MM = 3.85
@@ -48,15 +47,6 @@ _LINUX_FP_DIRS = (
     Path("/usr/share/kicad/footprints"),
     Path("/usr/local/share/kicad/footprints"),
 )
-
-
-def _require_pcbnew() -> Any:
-    if pcbnew is None:
-        raise RuntimeError(
-            "pcbnew is unavailable in this Python interpreter. "
-            "Run this script with KICAD_PYTHON (e.g., via kicad_hw.toolchain.run_kicad_python)."
-        )
-    return pcbnew
 
 
 # ---------------------------------------------------------------------------
@@ -198,73 +188,6 @@ class FanoutResult:
     track_width_mm: float
     via_diameter_mm: float
     via_drill_mm: float
-
-
-def point_in_polygon(
-    x: float, y: float, polygon: Sequence[tuple[float, float]]
-) -> bool:
-    """Ray-casting point-in-polygon test."""
-    n = len(polygon)
-    if n < 3:
-        return False
-    inside = False
-    j = n - 1
-    for i in range(n):
-        xi, yi = polygon[i]
-        xj, yj = polygon[j]
-        if ((yi > y) != (yj > y)) and (
-            x < (xj - xi) * (y - yi) / ((yj - yi) or 1e-12) + xi
-        ):
-            inside = not inside
-        j = i
-    return inside
-
-
-def _point_to_segment_dist(
-    px: float, py: float, ax: float, ay: float, bx: float, by: float
-) -> float:
-    dx, dy = bx - ax, by - ay
-    seg_len2 = dx * dx + dy * dy
-    if seg_len2 <= 1e-15:
-        return math.hypot(px - ax, py - ay)
-    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / seg_len2))
-    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
-
-
-def _segments_intersect(
-    a1: tuple[float, float],
-    a2: tuple[float, float],
-    b1: tuple[float, float],
-    b2: tuple[float, float],
-) -> bool:
-    def _ccw(
-        p: tuple[float, float], q: tuple[float, float], r: tuple[float, float]
-    ) -> float:
-        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
-
-    def _on_seg(
-        p: tuple[float, float], q: tuple[float, float], r: tuple[float, float]
-    ) -> bool:
-        return (
-            min(p[0], r[0]) - 1e-9 <= q[0] <= max(p[0], r[0]) + 1e-9
-            and min(p[1], r[1]) - 1e-9 <= q[1] <= max(p[1], r[1]) + 1e-9
-        )
-
-    d1 = _ccw(a1, a2, b1)
-    d2 = _ccw(a1, a2, b2)
-    d3 = _ccw(b1, b2, a1)
-    d4 = _ccw(b1, b2, a2)
-    if ((d1 > 0 and d2 < 0) or (d1 < 0 and d2 > 0)) and (
-        (d3 > 0 and d4 < 0) or (d3 < 0 and d4 > 0)
-    ):
-        return True
-    if abs(d1) <= 1e-9 and _on_seg(a1, b1, a2):
-        return True
-    if abs(d2) <= 1e-9 and _on_seg(a1, b2, a2):
-        return True
-    if abs(d3) <= 1e-9 and _on_seg(b1, a1, b2):
-        return True
-    return bool(abs(d4) <= 1e-09 and _on_seg(b1, a2, b2))
 
 
 def segment_intersects_polygon(
@@ -547,6 +470,61 @@ class SilkscreenPlacedLabel:
     overflow_fallback: bool = False
 
 
+@dataclass(frozen=True)
+class SilkscreenConfig:
+    """Configuration for non-overlapping silkscreen Reference/Value label placement."""
+
+    side: str = "B"
+    mode: str = "ref"
+    value_prefixes: tuple[str, ...] = ()
+    height_mm: float = MIN_SILK_HEIGHT_MM
+    thickness_mm: float = MIN_SILK_THICKNESS_MM
+    pad_margin_mm: float = 0.25
+    edge_margin_mm: float = 0.40
+    text_margin_mm: float = 0.20
+    silk_margin_mm: float = 0.15
+    max_radius_mm: float = 4.0
+    prefer_clear_of_bodies: bool = True
+    on_overflow: str = "hide"
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "value_prefixes", tuple(self.value_prefixes))
+        if self.height_mm < MIN_SILK_HEIGHT_MM - 1e-9:
+            raise ValueError(
+                f"Silkscreen label height {self.height_mm} mm is below DRC-safe floor ({MIN_SILK_HEIGHT_MM} mm)"
+            )
+        if self.thickness_mm < MIN_SILK_THICKNESS_MM - 1e-9:
+            raise ValueError(
+                f"Silkscreen label thickness {self.thickness_mm} mm is below DRC-safe floor ({MIN_SILK_THICKNESS_MM} mm)"
+            )
+        if self.mode not in ("ref", "value", "ref_and_value"):
+            raise ValueError(
+                f"Unsupported silkscreen mode: {self.mode!r} (expected 'ref', 'value', or 'ref_and_value')"
+            )
+        if self.on_overflow not in ("hide", "keep_best"):
+            raise ValueError(
+                f"Unsupported on_overflow policy: {self.on_overflow!r} (expected 'hide' or 'keep_best')"
+            )
+        normalize_board_sides(self.side)
+
+
+_SILKSCREEN_CONFIG_FIELDS = frozenset(f.name for f in fields(SilkscreenConfig))
+
+
+def _resolve_silkscreen_config(
+    config: SilkscreenConfig | None, overrides: dict[str, Any]
+) -> SilkscreenConfig:
+    """Merge an optional :class:`SilkscreenConfig` with keyword overrides."""
+    unknown = set(overrides) - _SILKSCREEN_CONFIG_FIELDS
+    if unknown:
+        names = ", ".join(sorted(unknown))
+        raise TypeError(f"Unexpected silkscreen configuration keyword(s): {names}")
+    base = config if config is not None else SilkscreenConfig()
+    if not overrides:
+        return base
+    return replace(base, **overrides)
+
+
 @dataclass
 class SilkscreenPlacementResult:
     """Structured result from silkscreen label placement."""
@@ -636,45 +614,35 @@ def compute_silkscreen_label_positions(
     pad_obstacles: Any = (),
     existing_text_obstacles: Any = (),
     *,
-    side: str = "B",
-    mode: str = "ref",
-    value_prefixes: Sequence[str] = (),
-    height_mm: float = MIN_SILK_HEIGHT_MM,
-    thickness_mm: float = MIN_SILK_THICKNESS_MM,
-    pad_margin_mm: float = 0.25,
-    edge_margin_mm: float = 0.40,
-    text_margin_mm: float = 0.20,
-    max_radius_mm: float = 4.0,
-    prefer_clear_of_bodies: bool = True,
-    on_overflow: str = "hide",
+    config: SilkscreenConfig | None = None,
     fab_obstacles: Sequence[tuple[str, tuple[float, float, float, float]]]
     | None = None,
     silk_graphic_obstacles: Any = (),
-    silk_margin_mm: float = 0.15,
+    **overrides: Any,
 ) -> SilkscreenPlacementResult:
     """Compute non-overlapping silkscreen label positions for target footprints.
 
     Pure-Python solver (zero ``pcbnew`` dependency) suitable for Tier 1 testing.
     Footprints are processed in deterministic ``(y_mm, x_mm, ref)`` order, searching
     concentric rings (cardinal ``N/S/E/W`` then diagonal ``NE/NW/SE/SW``) at ``0°``
-    and ``90°`` orientations up to *max_radius_mm*.
+    and ``90°`` orientations up to ``config.max_radius_mm``.
+
+    Accepts a :class:`SilkscreenConfig` via *config* and/or individual
+    :class:`SilkscreenConfig` field overrides as keyword arguments.
     """
-    if height_mm < MIN_SILK_HEIGHT_MM - 1e-9:
-        raise ValueError(
-            f"Silkscreen label height {height_mm} mm is below DRC-safe floor ({MIN_SILK_HEIGHT_MM} mm)"
-        )
-    if thickness_mm < MIN_SILK_THICKNESS_MM - 1e-9:
-        raise ValueError(
-            f"Silkscreen label thickness {thickness_mm} mm is below DRC-safe floor ({MIN_SILK_THICKNESS_MM} mm)"
-        )
-    if mode not in ("ref", "value", "ref_and_value"):
-        raise ValueError(
-            f"Unsupported silkscreen mode: {mode!r} (expected 'ref', 'value', or 'ref_and_value')"
-        )
-    if on_overflow not in ("hide", "keep_best"):
-        raise ValueError(
-            f"Unsupported on_overflow policy: {on_overflow!r} (expected 'hide' or 'keep_best')"
-        )
+    cfg = _resolve_silkscreen_config(config, overrides)
+    side = cfg.side
+    mode = cfg.mode
+    value_prefixes = cfg.value_prefixes
+    height_mm = cfg.height_mm
+    thickness_mm = cfg.thickness_mm
+    pad_margin_mm = cfg.pad_margin_mm
+    edge_margin_mm = cfg.edge_margin_mm
+    text_margin_mm = cfg.text_margin_mm
+    silk_margin_mm = cfg.silk_margin_mm
+    max_radius_mm = cfg.max_radius_mm
+    prefer_clear_of_bodies = cfg.prefer_clear_of_bodies
+    on_overflow = cfg.on_overflow
 
     target_sides = normalize_board_sides(side)
     value_prefix_set = {p.strip().upper() for p in value_prefixes if p and p.strip()}
@@ -969,11 +937,6 @@ def load_footprint(lib_fp: str, project_dir: Path | str | None = None) -> Any:
 # ---------------------------------------------------------------------------
 # pcbnew helpers (require KICAD_PYTHON)
 # ---------------------------------------------------------------------------
-
-
-def _mm_pt(x_mm: float, y_mm: float) -> Any:
-    pn = _require_pcbnew()
-    return pn.VECTOR2I(pn.FromMM(float(x_mm)), pn.FromMM(float(y_mm)))
 
 
 def _resolve_layer_id(board: Any, layer_name: str) -> int:
@@ -1454,28 +1417,20 @@ def _extract_fp_fab_bbox_mm(
 
 def place_silkscreen_labels(
     board: Any,
-    *,
-    side: str = "B",
-    mode: str = "ref",
-    value_prefixes: Sequence[str] = (),
-    height_mm: float = MIN_SILK_HEIGHT_MM,
-    thickness_mm: float = MIN_SILK_THICKNESS_MM,
-    pad_margin_mm: float = 0.25,
-    edge_margin_mm: float = 0.40,
-    text_margin_mm: float = 0.20,
-    silk_margin_mm: float = 0.15,
-    max_radius_mm: float = 4.0,
-    prefer_clear_of_bodies: bool = True,
-    on_overflow: str = "hide",
+    config: SilkscreenConfig | None = None,
+    **overrides: Any,
 ) -> SilkscreenPlacementResult:
     """Position non-overlapping silkscreen Reference/Value labels on *board* in place.
 
-    Targets non-``IsBoardOnly()`` footprints mounted on *side* (``"B"``, ``"F"``, or
-    ``"both"``), mutating each footprint's own ``Reference`` and ``Value`` fields so
-    KiCad field ownership, layer, mirroring, and DRC-safe text sizing are preserved.
+    Targets non-``IsBoardOnly()`` footprints mounted on ``config.side`` (``"B"``,
+    ``"F"``, or ``"both"``), mutating each footprint's own ``Reference`` and ``Value``
+    fields so KiCad field ownership, layer, mirroring, and DRC-safe text sizing are
+    preserved. Accepts a :class:`SilkscreenConfig` via *config* and/or individual
+    :class:`SilkscreenConfig` field overrides as keyword arguments.
     """
+    cfg = _resolve_silkscreen_config(config, overrides)
     pn = _require_pcbnew()
-    target_sides = normalize_board_sides(side)
+    target_sides = normalize_board_sides(cfg.side)
     board_bbox = _board_bbox_mm(board)
 
     pad_obs_by_side: dict[str, list[tuple[float, float, float, float]]] = {}
@@ -1639,18 +1594,7 @@ def place_silkscreen_labels(
         pad_obstacles=pad_obs_by_side,
         existing_text_obstacles=text_obs_by_side,
         silk_graphic_obstacles=silk_graphic_obs_by_side,
-        side=side,
-        mode=mode,
-        value_prefixes=value_prefixes,
-        height_mm=height_mm,
-        thickness_mm=thickness_mm,
-        pad_margin_mm=pad_margin_mm,
-        edge_margin_mm=edge_margin_mm,
-        text_margin_mm=text_margin_mm,
-        silk_margin_mm=silk_margin_mm,
-        max_radius_mm=max_radius_mm,
-        prefer_clear_of_bodies=prefer_clear_of_bodies,
-        on_overflow=on_overflow,
+        config=cfg,
     )
 
     placed_by_ref_field: dict[tuple[str, str], SilkscreenPlacedLabel] = {
@@ -2308,42 +2252,19 @@ class PcbBuilder:
 
     def place_silkscreen_labels(
         self,
-        *,
-        side: str = "B",
-        mode: str = "ref",
-        value_prefixes: Sequence[str] = (),
-        height_mm: float = MIN_SILK_HEIGHT_MM,
-        thickness_mm: float = MIN_SILK_THICKNESS_MM,
-        pad_margin_mm: float = 0.25,
-        edge_margin_mm: float = 0.40,
-        text_margin_mm: float = 0.20,
-        silk_margin_mm: float = 0.15,
-        max_radius_mm: float = 4.0,
-        prefer_clear_of_bodies: bool = True,
-        on_overflow: str = "hide",
+        config: SilkscreenConfig | None = None,
+        **overrides: Any,
     ) -> SilkscreenPlacementResult:
         """Position non-overlapping silkscreen Reference/Value labels on ``self.board``."""
-        return place_silkscreen_labels(
-            self.board,
-            side=side,
-            mode=mode,
-            value_prefixes=value_prefixes,
-            height_mm=height_mm,
-            thickness_mm=thickness_mm,
-            pad_margin_mm=pad_margin_mm,
-            edge_margin_mm=edge_margin_mm,
-            text_margin_mm=text_margin_mm,
-            silk_margin_mm=silk_margin_mm,
-            max_radius_mm=max_radius_mm,
-            prefer_clear_of_bodies=prefer_clear_of_bodies,
-            on_overflow=on_overflow,
-        )
+        return place_silkscreen_labels(self.board, config=config, **overrides)
 
     def refill_zones(self) -> None:
         refill_zones(self.board)
 
     def clear_unlocked_routing(self, *, clear_zones: bool = True) -> dict[str, int]:
         """Remove unlocked tracks, vias, and (optionally) copper pour zones."""
+        import pcb_router
+
         return pcb_router.clear_unlocked_routing(self.board, clear_zones=clear_zones)
 
     def route_nets(
@@ -2359,6 +2280,8 @@ class PcbBuilder:
         refill: bool = True,
     ) -> Any:
         """Route unrouted nets via ``pcb_router.route_board`` using ``self.rules``."""
+        import pcb_router
+
         return pcb_router.route_board(
             self.board,
             self.rules,
