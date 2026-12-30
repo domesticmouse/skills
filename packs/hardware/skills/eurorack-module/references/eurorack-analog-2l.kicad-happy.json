@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "preferred_suppliers": ["lcsc"],
+  "analysis": {
+    "power_rails": {
+      "voltage_overrides": {
+        "+12V": 12.0,
+        "-12V": -12.0
+      }
+    }
+  },
+  "suppressions": [
+    {
+      "rule_id": "IO-001",
+      "reason": "Pure-analog <20 kHz Eurorack module on 2-layer PCB: unshielded 3.5 mm audio/CV jacks have no high-speed digital edge rates or RF clock content."
+    },
+    {
+      "rule_id": "GP-001",
+      "reason": "Pure-analog <20 kHz Eurorack module on 2-layer PCB: 2-layer ground pour is standard for audio/CV circuits without MHz switching edges."
+    },
+    {
+      "rule_id": "RP-001",
+      "reason": "Pure-analog <20 kHz Eurorack module on 2-layer PCB: low-frequency audio/CV return paths follow DC/low-frequency resistance rather than MHz plane coupling."
+    }
+  ]
+}

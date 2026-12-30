@@ -86,7 +86,7 @@ python3 <skill-dir>/scripts/silk_layout.py \
    - On `B.SilkS`, visual left-alignment (looking at the back of the board) means matching `bbox.right` (`x_center = target_right - width / 2`).
 2. **Center connector & board callouts:** Snap connector warnings/titles onto the connector centerline or open bay center (`deg: 0.0` or `90.0`).
 3. **Resolve hidden carrier/board footprints (`UNLABELED`):** If the user hid a multi-header/carrier footprint's reference and deleted its secondary label (e.g., an Arduino shield carrier `A1`), `silk_annotator.py --inspect` reports `UNLABELED`. Rather than re-adding unwanted `B.SilkS` clutter, move an existing board title (such as `"PY32 Uno R3"` on `F.SilkS`) from top-level `board_texts` into that footprint's `"texts"` list (`"A1": {"ref": null, "texts": [...]}`), keeping identical visual output, `0` tether drift, and `100%` coverage.
-4. **Propagate renamed component text upstream:** When a component's label text itself changed (not just coordinates), update `silk_layout.json`, any label override map in `*_pcb.py`, and upstream SKiDL `part.fields["Silkscreen"]` (if applicable) so schematic/netlist/PCB metadata stay aligned.
+4. **Propagate renamed component text upstream:** When a component's label text itself changed (not just coordinates), update `silk_layout.json`, any label override map in `*_pcb.py`, and upstream KiCad schematic symbol `Silkscreen` properties (in `gen_sch.py`, if applicable) so schematic/netlist/PCB metadata stay aligned.
 
 ### Step 3: Keep PCB Generators (`*_pcb.py`) in Sync
 

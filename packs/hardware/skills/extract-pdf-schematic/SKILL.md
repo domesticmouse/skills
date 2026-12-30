@@ -13,7 +13,7 @@ Extract a single schematic page from a PDF into a cropped, upright, lossless vec
 
 ## Prerequisites & Tool Audit
 
-macOS only — before running `extract_schematic.py`, verify `python3`, `osascript` (built into macOS), and `swift` (Xcode Command Line Tools) are installed and usable:
+macOS only (uses JXA/PDFKit via `osascript` and `CoreGraphics` via `swift`) — before running `extract_schematic.py`, verify `python3`, `osascript` (built into macOS), and `swift` (Xcode Command Line Tools) are installed and usable:
 
 ```bash
 python3 --version
@@ -27,9 +27,9 @@ xcode-select -p && swift --version
 ## Steps
 
 1. **Inspect the source page**
-   Run `inspect` with a preview render (where `<skill-dir>` is the directory containing this `SKILL.md`, e.g., `.agents/skills/extract-pdf-schematic` or `<plugin-dir>/skills/extract-pdf-schematic`):
+   Run `inspect` with a preview render using [extract_schematic.py](./scripts/extract_schematic.py):
    ```bash
-   python3 <skill-dir>/scripts/extract_schematic.py inspect <manual.pdf> --page <N> --preview /tmp/schematic_src.png
+   python3 ./scripts/extract_schematic.py inspect <manual.pdf> --page <N> --preview /tmp/schematic_src.png
    ```
    Inspect `/tmp/schematic_src.png` visually (e.g., with `read_file`). Confirm:
    - Page `<N>` holds the target schematic (check `neighbors` snippets if page numbering differs from PDF index).
@@ -39,7 +39,7 @@ xcode-select -p && swift --version
 2. **Extract the lossless vector PDF**
    Run `extract` with a verification preview:
    ```bash
-   python3 <skill-dir>/scripts/extract_schematic.py extract <manual.pdf> --page <N> --output <out.pdf> --rotate <90|0|-90|180> --preview /tmp/schematic_out.png
+   python3 ./scripts/extract_schematic.py extract <manual.pdf> --page <N> --output <out.pdf> --rotate <90|0|-90|180> --preview /tmp/schematic_out.png
    ```
    - Pass `--crop x,y,w,h` only if `detected_crop` clipped a border or included unwanted footer artwork. Coordinates are in **PDF bottom-left user-space points** (matching `mediabox`), not top-left PNG preview pixels. Auto-crop heuristics assume unflipped PDF coordinates; supply `--crop` manually if a PDF uses Y-flipped or transformed content streams.
    - Confirm the JSON output reports `verified.page_count == 1`, `verified.rotation == 0`, landscape/upright `mediabox`, and `verified.large_images == []` (no rasterization). If `verified.large_images` is non-empty, the source manual itself embedded a raster scan rather than vector paths.
@@ -53,7 +53,7 @@ xcode-select -p && swift --version
 
    Use the `render` subcommand anytime you need a standalone PNG preview of an existing PDF page without re-extracting:
    ```bash
-   python3 <skill-dir>/scripts/extract_schematic.py render <file.pdf> --page <N> --output /tmp/preview.png
+   python3 ./scripts/extract_schematic.py render <file.pdf> --page <N> --output /tmp/preview.png
    ```
 
    Remove temporary previews once verified:

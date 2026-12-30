@@ -13,21 +13,23 @@ description: >-
 End-to-end workflow for turning a mechanical `panel_svg_spec.md` into fabrication-ready **Matte Black + ENIG Gold (`F.Mask`) + White Silkscreen (`F.SilkS`)** Eurorack panel SVGs via `vectorcraft-cli`, integrating them into a mated KiCad 10 `.kicad_pcb`, and packaging JLCPCB bare-panel Gerbers.
 
 Pairs with companion skills:
-- **`eurorack-panel`** (in `packs/hardware`): generates `panel_svg_spec.md` (`generate_eurorack_panel.py --blank-front --spec-md`), normalizes and runs 40 px/mm clearance audits ([`audit_panel_svgs.py`](../eurorack-panel/scripts/audit_panel_svgs.py)), and headlessly imports SVGs into KiCad 10 ([`import_panel_svgs.py`](../eurorack-panel/scripts/import_panel_svgs.py)).
+- **`eurorack-module`** (in `packs/hardware`): generates the blank FR4 mechanical panel `.kicad_pcb` and `panel_svg_spec.md` (`../eurorack-module/scripts/gen_panel.py --blank-front --spec-md`).
+- **`jlcpcb-release-pack`** (in `packs/hardware`): packages the bare-panel Gerbers and routed oval Excellon drills through the **Fab Gate** (`../jlcpcb-release-pack/scripts/release_pack.py <panel>.kicad_pcb --assembly bare-pcb`).
 - **`vectorcraft-cli`** (default skill): executes headless batch drawing steps and inspects exported SVGs.
+
+Bundled scripts in `./scripts/` handle VectorCraft batch generation ([`vc_panel_lib.py`](./scripts/vc_panel_lib.py)), `1:1 mm` normalization and `40 px/mm` clearance auditing ([`audit_panel_svgs.py`](./scripts/audit_panel_svgs.py)), and headless KiCad 10 SVG import ([`import_panel_svgs.py`](./scripts/import_panel_svgs.py)).
 
 Consult [Design System Reference](./references/design-system.md) for palette hex codes, verified font ratios, brutalist symmetry conventions, and fabrication clearance limits.
 
 ## Prerequisites & Tool Audit
 
-Before starting Phase 1, audit that `vectorcraft-cli`, `python3`, `uv` (or `.venv` with Pillow + NumPy), `kicad-cli` (KiCad 10), and `zip` are installed and reachable on `PATH`:
+Before starting Phase 1, audit that `vectorcraft-cli`, `python3`, `uv` (or `.venv` with Pillow + NumPy), and `kicad-cli` (KiCad 10) are installed and reachable on `PATH`:
 
 ```bash
 vectorcraft-cli --version
 python3 --version
 uv --version
 kicad-cli --version
-command -v zip
 ```
 
 Retry with `BypassSandbox: true` if a sandbox blocks `$HOME` or `/Applications` before concluding a tool is missing.
@@ -43,14 +45,13 @@ Retry with `BypassSandbox: true` if a sandbox blocks `$HOME` or `/Applications` 
     to `~/.zshrc` (or `~/.bashrc`), run `source ~/.zshrc`, and verify `kicad-cli --version`.
 - **`python3` & `uv` (for `audit_panel_svgs.py` Pillow + NumPy)**:
   - **macOS / Linux (Homebrew)**: `brew install python uv` (or `curl -LsSf https://astral.sh/uv/install.sh | sh` and add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` / `~/.bashrc`).
-- **`zip`** (Phase 4 Gerber archive): Pre-installed on macOS; on Linux install via `sudo apt install zip` / `sudo dnf install zip`.
-- **Fonts & companion scripts**: Requires macOS fonts (`DIN Condensed`, `DIN Alternate`, `Menlo`) and sibling `eurorack-panel` scripts.
+- **Fonts & companion scripts**: Requires macOS fonts (`DIN Condensed`, `DIN Alternate`, `Menlo`) and sibling `eurorack-module` and `jlcpcb-release-pack` skills.
 
 ---
 
 ## Phase 1 — Brief & Geometry Budget
 
-1. Read `panel_svg_spec.md` (if missing, generate it first with `eurorack-panel`'s `generate_eurorack_panel.py --blank-front --spec-md panel_svg_spec.md`).
+1. Read `panel_svg_spec.md` (if missing, generate it and the blank FR4 panel first with `eurorack-module`: `python3 ../eurorack-module/scripts/gen_panel.py ... --blank-front --spec-md panel_svg_spec.md`).
 2. Verify hardware switch polarities, LED function, and max knob diameter (`<= 14.0 mm`) against the module schematic/spec before placing any label.
 3. Ask the user (one question at a time) to lock in any unspecified creative choices:
    - Short front-face module title (e.g., `ENV / SKEW`) and bottom-right maker/rev tag (e.g., `DM // R1.0`)
@@ -59,7 +60,7 @@ Retry with `BypassSandbox: true` if a sandbox blocks `$HOME` or `/Applications` 
 
 ## Phase 2 — Author & Audit VectorCraft Artwork
 
-1. Author a project-local `panel_art/generate_panel_art.py` importing [`vc_panel_lib.py`](./scripts/vc_panel_lib.py) from this skill's `scripts/` directory (`<skill-dir>/scripts`, e.g., `.agents/skills/eurorack-brutalist-panel/scripts` in a workspace install or `<plugin-dir>/skills/eurorack-brutalist-panel/scripts` in an Antigravity plugin install):
+1. Author a project-local `panel_art/generate_panel_art.py` importing [`vc_panel_lib.py`](./scripts/vc_panel_lib.py) from this skill's `./scripts/` directory:
    ```python
    import sys
    from pathlib import Path
@@ -76,9 +77,9 @@ Retry with `BypassSandbox: true` if a sandbox blocks `$HOME` or `/Applications` 
    VECTORCRAFT_NO_PREFS=1 vectorcraft-cli run --commands panel_art/build_steps.json > panel_art/_vc_run.log
    ```
    Confirm `0` warnings across all executed steps, then delete `panel_art/_vc_run.log`.
-3. Normalize SVGs to `1:1 mm` Plain SVGs and run the `40 px/mm` morphological clearance audit via `eurorack-panel`'s [`audit_panel_svgs.py`](../eurorack-panel/scripts/audit_panel_svgs.py) (where `<eurorack-panel-dir>` is sibling `../eurorack-panel` or `.agents/skills/eurorack-panel`; use `.venv/bin/python` with Pillow/NumPy installed, or `uv run --with pillow --with numpy python3`):
+3. Normalize SVGs to `1:1 mm` Plain SVGs and run the `40 px/mm` morphological clearance audit via [`audit_panel_svgs.py`](./scripts/audit_panel_svgs.py) (use `.venv/bin/python` with Pillow/NumPy installed, or `uv run --with pillow --with numpy python3`):
    ```bash
-   .venv/bin/python <eurorack-panel-dir>/scripts/audit_panel_svgs.py \
+   uv run --with pillow --with numpy python3 ./scripts/audit_panel_svgs.py \
      --spec-md panel_svg_spec.md \
      --normalize-silks panel_art/front_silkscreen.raw.svg panel_art/front_silkscreen.svg \
      --normalize-mask panel_art/front_soldermask.raw.svg panel_art/front_soldermask.svg \
@@ -90,9 +91,9 @@ Retry with `BypassSandbox: true` if a sandbox blocks `$HOME` or `/Applications` 
 
 ## Phase 3 — Import SVGs into KiCad 10 Panel PCB
 
-1. Import both verified `1:1 mm` SVGs onto `F.SilkS` and `F.Mask`, apply the Matte Black + White + ENIG 2-layer stackup, and refill `GND` shield zones using `eurorack-panel`'s [`import_panel_svgs.py`](../eurorack-panel/scripts/import_panel_svgs.py) (which automatically re-execs into KiCad Python on macOS):
+1. Import both verified `1:1 mm` SVGs onto `F.SilkS` and `F.Mask`, apply the Matte Black + White + ENIG 2-layer stackup, and refill `GND` shield zones using [`import_panel_svgs.py`](./scripts/import_panel_svgs.py) (which automatically re-execs into KiCad Python on macOS):
    ```bash
-   python3 <eurorack-panel-dir>/scripts/import_panel_svgs.py \
+   python3 ./scripts/import_panel_svgs.py \
      --pcb <panel>.kicad_pcb \
      --silks-svg panel_art/front_silkscreen.svg \
      --mask-svg panel_art/front_soldermask.svg
@@ -108,28 +109,19 @@ Retry with `BypassSandbox: true` if a sandbox blocks `$HOME` or `/Applications` 
    kicad-cli pcb render --side bottom --width 900 --height 2400 --background transparent --quality high --output images/panel_back.png <panel>.kicad_pcb
    ```
 
-## Phase 4 — Export JLCPCB Bare-Panel Upload Gerbers
+## Phase 4 — Export JLCPCB Bare-Panel Release Pack (**Fab Gate**)
 
-1. Clean any prior export folder/archive, then export Gerbers and separated PTH/NPTH Excellon drills (with routed oval M3 slots and `--drill-origin plot` matching the panel aux origin):
+1. Hand off the integrated panel PCB to `jlcpcb-release-pack` in `bare-pcb` mode so **Fab Gate** runs DRC, exports Gerbers (omitting `F.Paste`/`B.Paste`), exports separated PTH/NPTH Excellon drills with routed oval M3 slots (`--excellon-oval-format route`), validates Gerber completeness, and packages the upload zip:
    ```bash
-   rm -rf manufacturing/panel_gerbers manufacturing/<panel>_gerbers.zip
-   mkdir -p manufacturing/panel_gerbers
-   kicad-cli pcb export gerbers --output manufacturing/panel_gerbers/ \
-     --layers F.Cu,B.Cu,F.SilkS,B.SilkS,F.Mask,B.Mask,Edge.Cuts \
-     --subtract-soldermask --use-drill-file-origin --check-zones <panel>.kicad_pcb
-   kicad-cli pcb export drill --output manufacturing/panel_gerbers/ \
-     --format excellon --drill-origin plot --excellon-units mm \
-     --excellon-separate-th --excellon-oval-format route \
-     --generate-map --map-format gerberx2 <panel>.kicad_pcb
-   (cd manufacturing/panel_gerbers && zip -r ../<panel>_gerbers.zip .)
+   python3 ../jlcpcb-release-pack/scripts/release_pack.py <panel>.kicad_pcb --assembly bare-pcb
    ```
-2. Verify `complete: true`, `has_pth_drill: true`, `has_npth_drill: true`, and `0` findings when `kicad` analyzers are installed (resolve `<kicad-skill-dir>` from the installed `aklofas/kicad-happy` skill or plugin, e.g., `.agents/skills/kicad` or `~/.gemini/config/plugins/kicad-happy/skills/kicad`), plus inspect `-NPTH.drl` for routed oval slot toolpaths (`G00`/`M15`/`G01`/`M16`):
-   ```bash
-   if [ -f "<kicad-skill-dir>/scripts/analyze_gerbers.py" ]; then
-     .venv/bin/python "<kicad-skill-dir>/scripts/analyze_gerbers.py" manufacturing/panel_gerbers/ --full
-   fi
-   ```
-3. Configure JLCPCB bare-panel order options as **`Matte Black`** solder mask, **`White`** silkscreen, **`ENIG-RoHS`** surface finish, `1.6 mm` FR-4, `PCB Assembly: OFF`, and **`Replace with 2D Barcode (QR Code)` on `B.SilkS` only** (explicit remark keeping `F.SilkS` free of order numbers).
+2. **Post-Fab Gate JLCPCB Upload Checklist:** Upload the generated Gerber zip and configure the bare-panel order options as:
+   - Solder Mask Color: **`Matte Black`**
+   - Silkscreen: **`White`**
+   - Surface Finish: **`ENIG-RoHS`**
+   - Board Thickness / Material: **`1.6 mm` FR-4**
+   - **`PCB Assembly: OFF`**
+   - Mark on PCB / Order Number: **`Replace with 2D Barcode (QR Code)` on `B.SilkS` only** (explicit remark keeping `F.SilkS` free of order numbers).
 
 ---
 
@@ -139,5 +131,5 @@ Retry with `BypassSandbox: true` if a sandbox blocks `$HOME` or `/Applications` 
 - **Draw in Preview Hex, Not `#000000`:** Always populate `02_F_SilkS_White` with `COLOR_SILK_PREVIEW` (`#F4F5F7`) and `01_F_Mask_Gold` with `COLOR_MASK_GOLD` (`#D8B154`). Drawing silkscreen in `#000000` produces an all-black `_audit_silks.png` (which renders on `"background": "black"`) and fails with an empty-bitmap error; `audit_panel_svgs.py` remaps fills to Fab Hex (`#000000` / `#C89B3C`) during normalization.
 - **Pot Nut Keepout Flag:** Brutalist 300° radial dial ticks starting at `R = 6.40 mm` already clear the `11.0 mm` (`R = 5.50 mm`) M7 pot nut keepout enforced by `audit_panel_svgs.py`. Only pass `--skip-pot-nut-keepout` if a compact layout intentionally places ticks inside `R < 5.50 mm` (while still staying outside `drill/2 + 0.25 = 3.85 mm`).
 - **Fast Batch Execution:** Omit `text.fontList` from batch scripts; enumerating system fonts adds minutes of latency.
-- **One `PCB_SHAPE` per Fractured Outline:** KiCad `gr_poly` holds a single contour. [`import_panel_svgs.py`](../eurorack-panel/scripts/import_panel_svgs.py) combines compound subpaths with `SHAPE_POLY_SET.BooleanXor`, fractures with `Fracture()`, and emits one `PCB_SHAPE` per outline so knocked-out letter islands stay intact.
+- **One `PCB_SHAPE` per Fractured Outline:** KiCad `gr_poly` holds a single contour. [`import_panel_svgs.py`](./scripts/import_panel_svgs.py) combines compound subpaths with `SHAPE_POLY_SET.BooleanXor`, fractures with `Fracture()`, and emits one `PCB_SHAPE` per outline so knocked-out letter islands stay intact.
 - **Keep `B.SilkS` Intact:** `import_panel_svgs.py` clears only board-level `F.SilkS` and `F.Mask` drawings so rear QR squares, module titles, and URLs remain untouched across re-imports.
